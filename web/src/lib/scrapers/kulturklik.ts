@@ -1,13 +1,15 @@
 import { load } from 'cheerio';
 import { z } from 'zod';
 import type { Category, ImportedEvent, Language, Source } from '../types';
+import { assertFewSkipped, checkDateRange, parseRecord, uniqueSkipped, type SkippedRecord } from './skipped';
 
 const itemSchema = z.object({
   id: z.string(), type: z.number(), nameEs: z.string().min(1), nameEu: z.string().optional(),
   startDate: z.string(), endDate: z.string().optional(), provinceNoraCode: z.string(), municipalityNoraCode: z.string(),
   images: z.array(z.object({imageUrl: z.string()})).default([]),
 }).catchall(z.unknown());
-const pageSchema = z.object({ totalItems: z.number(), totalPages: z.number(), currentPage: z.number(), items: z.array(itemSchema) });
+// Items are checked one at a time in parseItem, so one malformed item does not reject the page.
+const pageSchema = z.object({ totalItems: z.number(), totalPages: z.number(), currentPage: z.number(), items: z.array(z.object({ id: z.string() }).catchall(z.unknown())) });
 type Item = z.infer<typeof itemSchema>;
 export function cleanText(value: unknown): string {
   if (typeof value !== 'string') return '';
@@ -34,7 +36,7 @@ export function parseItem(input: unknown): ImportedEvent {
   for (const date of [startDate, endDate]) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0,10)!==date) throw new Error(`Invalid event date: ${date}`);
   }
-  if (endDate < startDate) throw new Error(`Invalid date range for ${item.id}`);
+  checkDateRange(startDate, endDate);
   const source = sourceFor(item);
   const translation = (language: Language) => {
     const suffix = language === 'eu' ? 'Eu' : 'Es';
@@ -69,12 +71,18 @@ async function requestPage(page: number) {
   }
   throw lastError;
 }
-export async function fetchEvents() {
+export async function fetchEvents(skipped: SkippedRecord[] = []) {
   const first = await requestPage(1);
   if (first.totalPages > 100) throw new Error('Unexpected page count; refusing incomplete import');
   const items = [...first.items];
   for (let page=2; page<=first.totalPages; page++) items.push(...(await requestPage(page)).items);
-  const unique = new Map(items.map(item=>[item.id,parseItem(item)]));
-  if (unique.size < first.totalItems) throw new Error('Incomplete feed; keeping previous events');
-  return [...unique.values()];
+  const events = new Map<string, ImportedEvent>(), invalid: SkippedRecord[] = [];
+  for (const item of items) {
+    const event = parseRecord(invalid, { record: item.id, title: cleanText(item.nameEs), url: safeUrl(item.sourceUrlEs) || safeUrl(item.urlEventEs) || undefined }, () => parseItem(item));
+    if (event) events.set(item.id, event);
+  }
+  skipped.push(...uniqueSkipped(invalid));
+  if (new Set(items.map(item=>item.id)).size < first.totalItems) throw new Error('Incomplete feed; keeping previous events');
+  assertFewSkipped('Kulturklik', events.size, uniqueSkipped(invalid));
+  return [...events.values()];
 }

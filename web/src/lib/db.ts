@@ -80,6 +80,11 @@ export function db() {
     );
     CREATE TABLE IF NOT EXISTS push_provider_cooldowns (host TEXT PRIMARY KEY, until_at TEXT NOT NULL);
   `);
+  // JSON list of records that an import left out because their data was invalid.
+  if(!connection.prepare("SELECT 1 FROM pragma_table_info('scraper_runs') WHERE name='skipped'").get()) {
+    // The web server and the importer can open the database at the same time.
+    try{connection.exec('ALTER TABLE scraper_runs ADD COLUMN skipped TEXT');}catch(error){if(!/duplicate column/i.test(String(error)))throw error;}
+  }
   const database=connection;
   database.transaction(()=>{
     syncVenueCatalogue(database);

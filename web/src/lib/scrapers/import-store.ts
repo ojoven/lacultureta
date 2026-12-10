@@ -1,6 +1,7 @@
 import { db, storeEvents } from '../db';
 import type { mergeImports } from './merge';
-export interface ImportRun { source:string; status:string; count:number; error?:string; runId?:number|bigint }
+import type { SkippedRecord } from './skipped';
+export interface ImportRun { source:string; status:string; count:number; error?:string; skipped?:SkippedRecord[]; runId?:number|bigint }
 export function persistSnapshot(merged:ReturnType<typeof mergeImports>,results:ImportRun[],started:string,today:string) {
   const database=db();
   database.transaction(()=>{
@@ -11,7 +12,7 @@ export function persistSnapshot(merged:ReturnType<typeof mergeImports>,results:I
     for(const origin of merged.origins)originStatement.run({...origin,cancelled:+origin.cancelled,now});
     for(const result of results) {
       if(result.status==='success')database.prepare('UPDATE event_origins SET active=0 WHERE source=? AND last_seen_at<?').run(result.source,started);
-      if(result.runId!==undefined)database.prepare('UPDATE scraper_runs SET finished_at=?,status=?,event_count=?,error=? WHERE id=?').run(now,result.status,result.count,result.error||null,result.runId);
+      if(result.runId!==undefined)database.prepare('UPDATE scraper_runs SET finished_at=?,status=?,event_count=?,error=?,skipped=? WHERE id=?').run(now,result.status,result.count,result.error||null,result.skipped?.length?JSON.stringify(result.skipped.slice(0,50)):null,result.runId);
     }
     // A source failure leaves its previous records active. A successful full snapshot can retire them.
     database.prepare(`UPDATE events SET end_date=date(?,'-1 day') WHERE end_date>=? AND EXISTS(SELECT 1 FROM event_origins o WHERE o.event_id=events.id)

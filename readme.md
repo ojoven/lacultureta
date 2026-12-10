@@ -65,6 +65,16 @@ SCRAPER_FETCH_METHOD=chrome-http SCRAPER_CACHE_TTL_MS=0 npm --prefix web run scr
 
 Install the Python helper with `python3 -m venv /path/to/venv` and `/path/to/venv/bin/pip install -r ops/requirements-scraper.txt`. On the production server the helper lives at `/opt/lacultureta/scraper-venv`. `ops/deploy.sh` prepares this dependency when needed. `ops/setup-scraper.sh` can also prepare it directly on Ubuntu. Python helper requests and browser fallback navigation are restricted to the two source hosts.
 
+One invalid record does not stop a source. Organisers sometimes publish a record with a typo, such as an end date before its start date. That record is skipped and stored with the import run, and the rest of the source is imported. A session is ignored only when both of its dates are in the past, so a typo with a future date is reported, not dropped. More than three invalid records, and more than 10% of the valid ones, usually mean that the source changed its format. Then the whole source fails and its previous records stay active. Before this rule, one Tabakalera typo stopped both Tabakalera and Kulturklik (which republishes Tabakalera's data) from 26 November to 10 December 2026. Skipped records are listed on the status page below.
+
+### Importer status page
+
+`/status` shows each importer's last import, last success, the upcoming events it supplies, its recent imports and any skipped records. It also shows when a source started failing and its last error. It is a route handler, not a site page, so it loads no analytics.
+
+The page needs a key. On the server, `STATUS_KEY` is read from `/etc/lacultureta/status.env` (root-owned, mode 600). Without that file the page returns 404. The key is not in this repository, because the repository is public. To change the key, edit the file and run `sudo systemctl restart lacultureta`.
+
+Open `/status` and enter the key in the form. `/status?key=…` also works, but the key then appears in the web server's access log. Either way, the server sets an HttpOnly cookie for 30 days and redirects to `/status`, so the key does not stay in the address bar or the browser history.
+
 Useful optional settings: `SCRAPER_FETCH_METHOD` (`http`, `chrome-http`, `chromium` selects the first method), `SCRAPER_INTERVAL_MS`, `SCRAPER_MAX_REQUESTS`, `SCRAPER_CACHE_TTL_MS`, `SCRAPER_PYTHON_PATH`, `SCRAPER_CHROME_PATH`. The health endpoint reports the most recent result for each importer under `sources`.
 
 ## Profiles and mobile notifications

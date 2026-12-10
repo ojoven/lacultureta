@@ -11,6 +11,7 @@ import { db, storedUpcomingEvents } from '../src/lib/db';
 import { getEvent } from '../src/lib/events';
 import { GET as downloadCalendar } from '../src/app/api/events/[id]/calendar/route';
 import type { ImportedEvent } from '../src/lib/types';
+import type { SkippedRecord } from '../src/lib/scrapers/skipped';
 
 const directory=mkdtempSync(join(tmpdir(),'cultureta-direct-test-'));
 process.env.DATABASE_PATH=join(directory,'test.sqlite');
@@ -111,4 +112,30 @@ test('robots exclusions and a rate-limit cooldown apply to every alternate trans
     assert.equal(requests,2);await restarted.close();
     assert.throws(()=>allowedUrl('https://127.0.0.1/private'),/allowlist/);
   }finally{globalThis.fetch=nativeFetch;await first.close()}
+});
+test('a Tabakalera session with reversed dates is skipped and reported, and the rest of the agenda is imported',()=>{
+  const document=tab('es'),node=document.result.data.agendas.nodes.find((node:any)=>node.nid===14164),session=node.relationships.convocatorias[0];
+  const expected=parseTabakaleraAgenda(tab('es'),'es',today).map(record=>record.key);
+  // Both live typos: a future start with an end in the coming weeks, and a future start with an end already in the past.
+  node.relationships.convocatorias.push({...session,pid:1,fecha:'2027-03-13',fechaFin:'2026-12-13'},{...session,pid:2,fecha:'2027-01-09',fechaFin:'2026-01-09'});
+  // A session that is entirely in the past is ignored, as before.
+  node.relationships.convocatorias.push({...session,pid:3,fecha:'2026-01-10',fechaFin:'2026-01-09'});
+  const skipped:SkippedRecord[]=[];
+  assert.deepEqual(parseTabakaleraAgenda(document,'es',today,skipped).map(record=>record.key),expected);
+  assert.deepEqual(skipped.map(item=>[item.record,item.reason]),[['14164-1','End date 2026-12-13 is before start date 2027-03-13'],['14164-2','End date 2026-01-09 is before start date 2027-01-09']]);
+  assert.match(skipped[0].url!,/^https:\/\/www\.tabakalera\.eus\/es\//);assert.ok(skipped[0].title);
+});
+test('many invalid Tabakalera records stop the import, because the format has probably changed',()=>{
+  const document=tab('es'),node=document.result.data.agendas.nodes.find((node:any)=>node.nid===14164),session=node.relationships.convocatorias[0];
+  for(let pid=1;pid<=4;pid++)node.relationships.convocatorias.push({...session,pid,fecha:'2027-03-13',fechaFin:'2026-12-13'});
+  const skipped:SkippedRecord[]=[];
+  assert.throws(()=>parseTabakaleraAgenda(document,'es',today,skipped),/Tabakalera has 4 invalid records/);
+  assert.equal(skipped.length,4);
+});
+test('a Donostia Kultura event with reversed dates is skipped and the others are imported',()=>{
+  const page=html('es'),first=page.indexOf('"startDate"'),value=page.slice(first).match(/"startDate"\s*:\s*"([^"]+)"/)![1];
+  const broken=page.slice(0,first)+page.slice(first).replace(value,'2099-01-02T10:00:00');
+  const skipped:SkippedRecord[]=[];
+  assert.equal(parseDonostiaAgenda(broken,'es',today,skipped).length,parseDonostiaAgenda(page,'es',today).length-1);
+  assert.equal(skipped.length,1);assert.match(skipped[0].reason,/is before start date 2099-01-02/);assert.match(skipped[0].record,/^https:\/\//);assert.equal(skipped[0].url,skipped[0].record);
 });

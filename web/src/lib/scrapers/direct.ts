@@ -5,6 +5,7 @@ import { cleanText, safeUrl } from './kulturklik';
 import { madridToday } from '../dates';
 import type { Category, EventTranslation, ImportedEvent, Language, Source } from '../types';
 import type { SourceFetcher } from './http';
+import { assertFewSkipped, checkDateRange, parseRecord, type SkippedRecord } from './skipped';
 
 export interface DirectEvent extends ImportedEvent {
   originKey: string;
@@ -60,7 +61,7 @@ const schemaEvent = z.object({
   offers: z.union([z.object({}).passthrough(), z.array(z.object({}).passthrough())]).optional(),
 }).passthrough();
 
-export function parseDonostiaAgenda(html: string, language: Language, today = madridToday()): LocalRecord[] {
+export function parseDonostiaAgenda(html: string, language: Language, today = madridToday(), skipped: SkippedRecord[] = []): LocalRecord[] {
   const $ = load(html);
   const annotations = new Map<string, { title: string; category: Category; language: string }>();
   $('.tarjeta').each((_, card) => {
@@ -80,15 +81,21 @@ export function parseDonostiaAgenda(html: string, language: Language, today = ma
     } catch (error) { throw new Error('Donostia Kultura JSON-LD changed: ' + (error as Error).message); }
   });
   if (!items.length) throw new Error('Donostia Kultura returned no structured agenda; refusing an empty import');
-  const records: LocalRecord[] = [];
+  const records: LocalRecord[] = [], invalid: SkippedRecord[] = [];
   for (const input of items) {
-    const event = schemaEvent.parse(input);
-    if (!(Array.isArray(event['@type']) ? event['@type'].includes('Event') : event['@type'] === 'Event')) continue;
-    const startDate = day(event.startDate), endDate = day(event.endDate || event.startDate);
-    if (endDate < startDate) throw new Error('Donostia Kultura returned a reversed date range');
-    if (endDate < today) continue;
-    const url = safeUrl(event.url);
-    if (!url) throw new Error('Donostia Kultura event is missing its source URL');
+    const raw = (input || {}) as { name?: unknown; url?: unknown };
+    const parsed = parseRecord(invalid, { record: safeUrl(raw.url) || String(raw.name), title: cleanText(raw.name), url: safeUrl(raw.url) || undefined }, () => {
+      const event = schemaEvent.parse(input);
+      if (!(Array.isArray(event['@type']) ? event['@type'].includes('Event') : event['@type'] === 'Event')) return;
+      const startDate = day(event.startDate), endDate = day(event.endDate || event.startDate);
+      // Both dates must be past: a typo that puts only the end in the past is reported, not dropped.
+      if (endDate < today && startDate < today) return;
+      checkDateRange(startDate, endDate);
+      if (!safeUrl(event.url)) throw new Error('The event has no source URL');
+      return { event, startDate, endDate };
+    });
+    if (!parsed) continue;
+    const { event, startDate, endDate } = parsed, url = safeUrl(event.url);
     const image = safeUrl(Array.isArray(event.image) ? event.image[0] : event.image);
     const offer = (Array.isArray(event.offers) ? event.offers[0] : event.offers) || {};
     const category = annotations.get(normaliseUrl(url))?.category || categoryFor(cleanText(event.genre || event.eventType || event.name));
@@ -105,6 +112,8 @@ export function parseDonostiaAgenda(html: string, language: Language, today = ma
       translation: { title: annotations.get(normaliseUrl(url))?.title || cleanText(event.name), description: cleanText(event.description), place: cleanText(event.location?.name) || 'Donostia', price, hours, url, ticketUrl: safeUrl(offer.url) },
     });
   }
+  skipped.push(...invalid);
+  assertFewSkipped('Donostia Kultura', records.length, invalid);
   if (records.length < items.length * .5) throw new Error('Donostia Kultura agenda looks stale or incomplete');
   return records;
 }
@@ -122,11 +131,11 @@ function combine(source: Source, es: LocalRecord[], eu: LocalRecord[], summary =
     };
   });
 }
-export async function fetchDonostiaEvents(client: SourceFetcher): Promise<DirectEvent[]> {
+export async function fetchDonostiaEvents(client: SourceFetcher, skipped: SkippedRecord[] = []): Promise<DirectEvent[]> {
   const es = await client.get('https://www.donostiakultura.eus/es/agenda');
   const eu = await client.get('https://www.donostiakultura.eus/eu/agenda');
   // The agenda embeds its complete ItemList, including events beyond the 24 visible cards.
-  return combine('donostia-kultura', parseDonostiaAgenda(es.body, 'es'), parseDonostiaAgenda(eu.body, 'eu'));
+  return combine('donostia-kultura', parseDonostiaAgenda(es.body, 'es', undefined, skipped), parseDonostiaAgenda(eu.body, 'eu', undefined, skipped));
 }
 
 const sessionSchema = z.object({
@@ -146,25 +155,32 @@ const tabNodeSchema = z.object({
 }).passthrough();
 const tabPageSchema = z.object({ result: z.object({ data: z.object({ agendas: z.object({ nodes: z.array(z.unknown()) }) }), pageContext: z.object({ today: z.string().optional() }).passthrough().optional() }) });
 
-export function parseTabakaleraAgenda(input: unknown, language: Language, today = madridToday()): LocalRecord[] {
+export function parseTabakaleraAgenda(input: unknown, language: Language, today = madridToday(), skipped: SkippedRecord[] = []): LocalRecord[] {
   const page = tabPageSchema.parse(input);
   if (page.result.pageContext?.today && page.result.pageContext.today < new Date(Date.parse(today) - 7 * 86400000).toISOString().slice(0, 10)) throw new Error('Tabakalera page data is over seven days old');
-  const records: LocalRecord[] = [];
+  const records: LocalRecord[] = [], invalid: SkippedRecord[] = [];
   for (const input of page.result.data.agendas.nodes) {
-    const node = tabNodeSchema.parse(input);
-    if (!node.status || node.langcode !== language || !['actividad', 'exposicion'].includes(node.tipoEvento)) continue;
+    const raw = (input || {}) as { nid?: unknown; title?: unknown };
+    const node = parseRecord(invalid, { record: String(raw.nid), title: typeof raw.title === 'string' ? raw.title : '' }, () => tabNodeSchema.parse(input));
+    if (!node || !node.status || node.langcode !== language || !['actividad', 'exposicion'].includes(node.tipoEvento)) continue;
     const imageNode = node.relationships.imagenListado as { relationships?: { imgSrc?: { uri?: { url?: string } } } } | null;
     const imagePath = imageNode?.relationships?.imgSrc?.uri?.url;
     const image = imagePath ? safeUrl(new URL(imagePath, 'https://cms.tabakalera.eus').href) : '';
     const url = safeUrl(`https://www.tabakalera.eus/${language}${node.path.alias.startsWith('/') ? '' : '/'}${node.path.alias}`);
     for (const session of node.relationships.convocatorias) {
       const rawStart = session.fecha || session.fechaOriginal, rawEnd = session.fechaFin || session.fechaFinOriginal || rawStart;
-      if (!rawStart || !rawEnd || rawEnd.slice(0, 10) < today) continue;
-      const startDate = day(rawStart), endDate = day(rawEnd);
-      if (endDate < startDate) throw new Error('Tabakalera session has a reversed date range');
+      // Both dates must be past: a typo that puts only the end in the past is reported, not dropped.
+      if (!rawStart || !rawEnd || (rawEnd.slice(0, 10) < today && rawStart.slice(0, 10) < today)) continue;
+      const key = `${node.nid}-${session.pid}`;
+      const dates = parseRecord(invalid, { record: key, title: cleanText(node.title), url }, () => {
+        const startDate = day(rawStart), endDate = day(rawEnd);
+        checkDateRange(startDate, endDate);
+        return { startDate, endDate };
+      });
+      if (!dates) continue;
+      const { startDate, endDate } = dates;
       const free = /^(Gratuito|Libre|Doan|Librea)$/i.test(session.tipoAcceso || '');
       const hours = cleanText(session.textoHora) || [session.hora?.time, session.horaFin?.time].filter(Boolean).join('–');
-      const key = `${node.nid}-${session.pid}`;
       records.push({ key, matchKey: key, language, startDate, endDate, image,
         category: categoryFor((node.relationships.tipoActividad || []).map(type => type.name).join(' ') || node.relationships.tematica?.name || node.tipoEvento),
         eventLanguage: (session.relationships.idioma || []).map(item => item.name).join(', '),
@@ -174,14 +190,16 @@ export function parseTabakaleraAgenda(input: unknown, language: Language, today 
       });
     }
   }
+  skipped.push(...invalid);
+  assertFewSkipped('Tabakalera', records.length, invalid);
   if (!records.length) throw new Error('Tabakalera returned no upcoming sessions');
   return records;
 }
-export async function fetchTabakaleraEvents(client: SourceFetcher): Promise<DirectEvent[]> {
+export async function fetchTabakaleraEvents(client: SourceFetcher, skipped: SkippedRecord[] = []): Promise<DirectEvent[]> {
   // Gatsby's public page data is the dataset used by the agenda and its "Ver más" button.
   // Two requests cover all sessions, rather than crawling thousands of detail pages.
   const es = await client.get('https://www.tabakalera.eus/page-data/es/agenda-cultural-san-sebastian/page-data.json');
-  const esRecords = parseTabakaleraAgenda(JSON.parse(es.body), 'es');
+  const esRecords = parseTabakaleraAgenda(JSON.parse(es.body), 'es', undefined, skipped);
   const eu = await client.get('https://www.tabakalera.eus/page-data/eu/agenda-kulturala-donostia/page-data.json');
-  return combine('tabakalera', esRecords, parseTabakaleraAgenda(JSON.parse(eu.body), 'eu'), true);
+  return combine('tabakalera', esRecords, parseTabakaleraAgenda(JSON.parse(eu.body), 'eu', undefined, skipped), true);
 }

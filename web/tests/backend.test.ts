@@ -1,10 +1,11 @@
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fixtures from './fixtures/events.json';
-import { parseItem, safeUrl, cleanText } from '../src/lib/scrapers/kulturklik';
+import { parseItem, safeUrl, cleanText, fetchEvents } from '../src/lib/scrapers/kulturklik';
+import type { SkippedRecord } from '../src/lib/scrapers/skipped';
 import { dateWindow, madridToday } from '../src/lib/dates';
 import { calendar } from '../src/lib/calendar';
 import {db,storeEvents} from '../src/lib/db';
@@ -98,4 +99,17 @@ test('direct agenda venue labels and organiser-scoped Tabakalera rooms resolve',
   const event=parseItem(fixtures[0]);event.id='kk-999500';event.externalId='999500';event.source='tabakalera';event.translations.es.place='Sala de exposiciones 2';event.translations.eu.place='Erakusketa aretoa 2';storeEvents([event]);
   const row=db().prepare('SELECT v.latitude,v.neighbourhood FROM venues v JOIN event_venues ev ON ev.venue_id=v.id WHERE ev.event_id=?').get(event.id) as {latitude:number;neighbourhood:string};
   assert.equal(row.latitude,43.316554833);assert.equal(row.neighbourhood,'EGIA');
+});
+test('one Kulturklik item with reversed dates is skipped, and the feed is still imported',async()=>{
+  const broken={...fixtures[0],id:'2026112805024243',nameEs:'Función de noche',startDate:'2027-03-13T00:00:00Z',endDate:'2026-12-13T00:00:00Z'};
+  const request=mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({totalItems:3,totalPages:1,currentPage:1,items:[fixtures[0],fixtures[1],broken]})));
+  try {
+    const skipped:SkippedRecord[]=[],events=await fetchEvents(skipped);
+    assert.deepEqual(events.map(event=>event.externalId).sort(),[fixtures[0].id,fixtures[1].id].sort());
+    assert.deepEqual(skipped.map(item=>[item.record,item.title,item.reason]),[['2026112805024243','Función de noche','End date 2026-12-13 is before start date 2027-03-13']]);
+    // A malformed item no longer rejects the whole page.
+    request.mock.mockImplementation(async()=>new Response(JSON.stringify({totalItems:2,totalPages:1,currentPage:1,items:[fixtures[0],{id:'1',type:'not a number'}]})));
+    const second:SkippedRecord[]=[];
+    assert.equal((await fetchEvents(second)).length,1);assert.match(second[0].reason,/^Unexpected format/);
+  } finally {request.mock.restore();}
 });
