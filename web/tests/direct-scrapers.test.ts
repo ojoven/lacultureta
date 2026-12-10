@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseDonostiaAgenda, parseTabakaleraAgenda, fetchDonostiaEvents, fetchTabakaleraEvents, type DirectEvent } from '../src/lib/scrapers/direct';
+import { parseDonostiaAgenda, parseTabakaleraAgenda, fetchDonostiaEvents, fetchTabakaleraEvents, tabakaleraPageUrl, type DirectEvent } from '../src/lib/scrapers/direct';
 import { SourceFetcher, allowedUrl } from '../src/lib/scrapers/http';
 import { mergeImports } from '../src/lib/scrapers/merge';
 import { persistSnapshot } from '../src/lib/scrapers/import-store';
@@ -138,4 +138,18 @@ test('a Donostia Kultura event with reversed dates is skipped and the others are
   const skipped:SkippedRecord[]=[];
   assert.equal(parseDonostiaAgenda(broken,'es',today,skipped).length,parseDonostiaAgenda(page,'es',today).length-1);
   assert.equal(skipped.length,1);assert.match(skipped[0].reason,/is before start date 2099-01-02/);assert.match(skipped[0].record,/^https:\/\//);assert.equal(skipped[0].url,skipped[0].record);
+});
+test('Tabakalera links open a page that exists: its own page with a final slash, or the external page it links to',()=>{
+  assert.equal(tabakaleraPageUrl('es','/funcion-de-noche'),'https://www.tabakalera.eus/es/funcion-de-noche/');
+  assert.equal(tabakaleraPageUrl('eu','aulkiak/'),'https://www.tabakalera.eus/eu/aulkiak/');
+  // With an external link, Tabakalera has no page of its own: /es/aulkiak returns 404.
+  assert.equal(tabakaleraPageUrl('es','/aulkiak','https://www.eai.eus/agenda/aulkiak/'),'https://www.eai.eus/agenda/aulkiak/');
+  // An internal reference cannot be resolved from the agenda data, so the agenda page is used.
+  assert.equal(tabakaleraPageUrl('es','/kooperatiba-0','entity:node/13742'),'https://www.tabakalera.eus/es/agenda-cultural-san-sebastian/');
+  assert.equal(tabakaleraPageUrl('eu','/kooperatiba-0','entity:node/13742'),'https://www.tabakalera.eus/eu/agenda-kulturala-donostia/');
+  const document=tab('es'),node=document.result.data.agendas.nodes.find((node:any)=>node.nid===14164);
+  node.enlaceExterno={uri:'https://kutxafundazioa.eus/es/agenda/concierto-amanda',title:''};
+  const records=parseTabakaleraAgenda(document,'es',today);
+  assert.equal(records.find(record=>record.key==='14164-427091')!.translation.url,'https://kutxafundazioa.eus/es/agenda/concierto-amanda');
+  assert.equal(records.find(record=>record.key.startsWith('9328-'))!.translation.url,'https://www.tabakalera.eus/es/conoce-tabakalera-visita-guiada-es/');
 });

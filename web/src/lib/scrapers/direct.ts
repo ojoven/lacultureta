@@ -149,12 +149,23 @@ const tabNodeSchema = z.object({
   nid: z.number(), langcode: z.string(), title: z.string(), status: z.boolean(), tipoEvento: z.string(),
   path: z.object({ alias: z.string(), langcode: z.string().optional() }),
   descripcionCorta: z.object({ processed: z.string() }).nullable().optional(), urlTicketing: z.string().nullable().optional(),
+  enlaceExterno: z.object({ uri: z.string() }).nullable().optional(),
   relationships: z.object({ convocatorias: z.array(sessionSchema), tipoActividad: z.array(z.object({ name: z.string() })).nullable().optional(),
     tematica: z.object({ name: z.string() }).nullable().optional(), imagenListado: z.unknown().optional(),
   }).passthrough(),
 }).passthrough();
 const tabPageSchema = z.object({ result: z.object({ data: z.object({ agendas: z.object({ nodes: z.array(z.unknown()) }) }), pageContext: z.object({ today: z.string().optional() }).passthrough().optional() }) });
 
+const tabakaleraAgenda: Record<Language, string> = { es: 'https://www.tabakalera.eus/es/agenda-cultural-san-sebastian/', eu: 'https://www.tabakalera.eus/eu/agenda-kulturala-donostia/' };
+/**
+ * The page to open for a Tabakalera activity. When an activity has an external link, often another organiser's page,
+ * Tabakalera publishes no page of its own: its own address returns 404. An internal reference such as `entity:node/14305`
+ * cannot be resolved from the agenda data, so the agenda page is used. Tabakalera pages end with a slash; without it they redirect.
+ */
+export function tabakaleraPageUrl(language: Language, alias: string, externalLink?: string | null) {
+  if (externalLink) return safeUrl(externalLink) || tabakaleraAgenda[language];
+  return safeUrl(`https://www.tabakalera.eus/${language}/${alias.replace(/^\/+|\/+$/g, '')}/`);
+}
 export function parseTabakaleraAgenda(input: unknown, language: Language, today = madridToday(), skipped: SkippedRecord[] = []): LocalRecord[] {
   const page = tabPageSchema.parse(input);
   if (page.result.pageContext?.today && page.result.pageContext.today < new Date(Date.parse(today) - 7 * 86400000).toISOString().slice(0, 10)) throw new Error('Tabakalera page data is over seven days old');
@@ -166,7 +177,7 @@ export function parseTabakaleraAgenda(input: unknown, language: Language, today 
     const imageNode = node.relationships.imagenListado as { relationships?: { imgSrc?: { uri?: { url?: string } } } } | null;
     const imagePath = imageNode?.relationships?.imgSrc?.uri?.url;
     const image = imagePath ? safeUrl(new URL(imagePath, 'https://cms.tabakalera.eus').href) : '';
-    const url = safeUrl(`https://www.tabakalera.eus/${language}${node.path.alias.startsWith('/') ? '' : '/'}${node.path.alias}`);
+    const url = tabakaleraPageUrl(language, node.path.alias, node.enlaceExterno?.uri);
     for (const session of node.relationships.convocatorias) {
       const rawStart = session.fecha || session.fechaOriginal, rawEnd = session.fechaFin || session.fechaFinOriginal || rawStart;
       // Both dates must be past: a typo that puts only the end in the past is reported, not dropped.
