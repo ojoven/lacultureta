@@ -16,7 +16,8 @@ import { profileIds, profiles, profileLabel, type ProfileId } from '@/lib/profil
 import { useNotifications } from './use-notifications';
 import { ProfileDialog, NotificationDialog, NotificationInvitation, personalisationCopy } from './personalisation';
 import { PaperIllustration } from './paper-illustration';
-import { track, eventProperties } from '@/lib/analytics';
+import { track, eventProperties, filterProperties } from '@/lib/analytics';
+import { ticketLink } from '@/lib/attribution';
 import { CARD_EXIT_MS } from '@/lib/card-motion';
 import { swipeHistoryKey, readSwipeHistory, rememberSwipe, type SwipedPlan } from '@/lib/swipe-history';
 import './discovery.css';
@@ -130,12 +131,16 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
   const blocked = mapView||!!leaving || !!detail || filterOpen || dateRangeOpen || profileOpen || notificationOpen || (loading && query.page === 1);
   useEffect(()=>{
     if(mapView||!ready||loading||leaving||loadedQuery.current!==JSON.stringify(query))return;
-    const key=showingWelcome?'welcome':showingInvitation?'notification':current?`${savedView?'saved':'discover'}:${current.id}`:'empty';
+    const empty=!showingWelcome&&!showingInvitation&&!current;
+    if(empty&&!savedView&&data.total>0&&query.page<data.pages)return; // The next page loads automatically.
+    const key=showingWelcome?'welcome':showingInvitation?'notification':current?`${savedView?'saved':'discover'}:${current.id}`:`empty:${savedView?'saved':loadedQuery.current}`;
     if(lastImpression.current===key)return;
     lastImpression.current=key;
     if(showingWelcome)track('welcome_viewed',{profile:query.profile});
     else if(current&&!showingInvitation)track('event_viewed',{...eventProperties(current),profile:query.profile,view:savedView?'saved':'discover'});
-  },[mapView,ready,loading,leaving,query,current,showingWelcome,showingInvitation,savedView]);
+    // no_events: nothing matches these filters. all_seen: every match was already swiped or saved on this device.
+    else if(empty&&!savedView)track('results_empty',{...filterProperties(query),view:'discover',status:data.total?'all_seen':'no_events'});
+  },[mapView,ready,loading,leaving,query,current,showingWelcome,showingInvitation,savedView,data.total,data.pages]);
   useEffect(() => {
     if (!ready || mapView || savedView || showingWelcome || loading || error || visible.length > 5 || query.page >= data.pages || data.page !== query.page) return;
     setQuery(q => ({ ...q, page: q.page + 1 }));
@@ -282,7 +287,7 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
         <div className="detail-content"><p className="eyebrow">{sourceNames[detail.source]}</p><h2 id="event-title">{detail.title}</h2>
           <div className="detail-meta"><p><CalendarDays size={19} /><span><EventWhen start={detail.startDate} end={detail.endDate} language={language}/><small>{displayHours(detail.hours) || t.hoursUnknown}</small></span></p><p><MapPin size={19} /><span>{detail.place}<small>Donostia / San Sebastián</small></span></p></div>
           <p className="detail-price">{price(detail)}{detail.eventLanguage && <span>{t.eventLanguage}: {detail.eventLanguage}</span>}</p><p className="event-description">{detail.description}</p>
-          <div className="detail-actions"><button className={`primary-button ${saved.includes(detail.id) ? 'saved-button' : ''}`} onClick={() => toggleSave(detail.id)}><Heart size={18} fill={saved.includes(detail.id) ? 'currentColor' : 'none'} />{saved.includes(detail.id) ? t.remove : t.save}</button>{(detail.ticketUrl || detail.url) && <a className="outline-button" href={detail.ticketUrl || detail.url} target="_blank" rel="noreferrer" data-analytics-event={detail.ticketUrl?'ticket_link_clicked':'official_link_clicked'} data-event-id={detail.id} data-category={detail.category} data-organizer={detail.source}>{detail.ticketUrl ? t.tickets : t.official}<ExternalLink size={16} /></a>}</div>
+          <div className="detail-actions"><button className={`primary-button ${saved.includes(detail.id) ? 'saved-button' : ''}`} onClick={() => toggleSave(detail.id)}><Heart size={18} fill={saved.includes(detail.id) ? 'currentColor' : 'none'} />{saved.includes(detail.id) ? t.remove : t.save}</button>{(detail.ticketUrl || detail.url) && <a className="outline-button" href={detail.ticketUrl ? ticketLink(detail.ticketUrl) : detail.url} target="_blank" rel="noreferrer" data-analytics-event={detail.ticketUrl?'ticket_link_clicked':'official_link_clicked'} data-event-id={detail.id} data-category={detail.category} data-organizer={detail.source}>{detail.ticketUrl ? t.tickets : t.official}<ExternalLink size={16} /></a>}</div>
           <div className="detail-secondary"><a href={`/api/events/${detail.id}/calendar?lang=${language}`} data-analytics-event="calendar_download_clicked" data-event-id={detail.id} data-category={detail.category} data-organizer={detail.source}><CalendarDays size={16} />{t.calendar}</a><button onClick={() => share(detail)}><Share2 size={16} />{t.share}</button><a href={`/${language}/eventos/${detail.id}`}>{t.more}</a></div>
         </div></>}
     </dialog>

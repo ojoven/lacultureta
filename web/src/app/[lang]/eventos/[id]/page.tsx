@@ -9,6 +9,7 @@ import { EventWhen } from '@/components/event-when';
 import { displayHours } from '@/lib/event-timing';
 import { Footer } from '@/components/footer';
 import { EventImage, sourceNames } from '@/components/event-card';
+import { ticketLink } from '@/lib/attribution';
 export const dynamic='force-dynamic';
 type Props={params:Promise<{lang:Language;id:string}>};
 export async function generateMetadata({params}:Props):Promise<Metadata>{
@@ -34,7 +35,7 @@ export default async function EventPage({params}:Props){
         <p className="event-description">{event.description}</p>
         <div className="detail-actions">
           {event.url&&<a href={event.url} target="_blank" rel="noreferrer" className="primary-button" data-analytics-event="official_link_clicked" data-event-id={id} data-category={event.category} data-organizer={event.source}>{t.official}<ExternalLink size={16}/></a>}
-          {!event.status&&event.ticketUrl&&<a href={event.ticketUrl} target="_blank" rel="noreferrer" className="outline-button" data-analytics-event="ticket_link_clicked" data-event-id={id} data-category={event.category} data-organizer={event.source}>{t.tickets}<ExternalLink size={16}/></a>}
+          {!event.status&&event.ticketUrl&&<a href={ticketLink(event.ticketUrl)} target="_blank" rel="noreferrer" className="outline-button" data-analytics-event="ticket_link_clicked" data-event-id={id} data-category={event.category} data-organizer={event.source}>{t.tickets}<ExternalLink size={16}/></a>}
           <a className="outline-button" href={`/api/events/${id}/calendar?lang=${lang}`} data-analytics-event="calendar_download_clicked" data-event-id={id} data-category={event.category} data-organizer={event.source}><CalendarDays size={17}/>{t.calendar}</a>
         </div>
         <p className="device-note">{t.data} <a href={event.url||'https://opendata.euskadi.eus/api-culture/'}>{sourceNames[event.source]}</a></p>

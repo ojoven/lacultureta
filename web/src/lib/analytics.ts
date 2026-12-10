@@ -1,4 +1,5 @@
 import type { CultureEvent } from './types';
+import type { EventQuery } from './events';
 
 export const analyticsEvents = [
   'map_view_opened','map_venue_selected','welcome_viewed','welcome_started','event_viewed','event_saved','event_skipped','event_removed','event_undo',
@@ -6,10 +7,11 @@ export const analyticsEvents = [
   'filter_changed','filters_opened','profile_selected','profile_menu_opened','navigation_changed','language_changed',
   'notifications_opened','notification_invitation_shown','notification_invitation_dismissed',
   'notification_enable_requested','notification_permission_result','notifications_enabled','notifications_disabled',
-  'notification_preferences_saved','notification_error',
+  'notification_preferences_saved','notification_error','push_opened','results_empty',
 ] as const;
 export type AnalyticsEvent=typeof analyticsEvents[number];
-const allowedProperties = new Set(['venue_id','language','event_id','category','organizer','profile','previous_profile','view','method','filter','value','status','choice','enabled_types','category_count']);
+const allowedProperties = new Set(['venue_id','language','event_id','category','organizer','profile','previous_profile','view','method','filter','value','status','choice','enabled_types','category_count',
+  'kind','period','date_from','date_to','neighbourhood','place','free']);
 export type AnalyticsProperties=Record<string,string|number|boolean|undefined>;
 declare global { interface Window { rybbit?: { event:(name:string,properties?:Record<string,string|number|boolean>)=>void } } }
 const queue:{name:AnalyticsEvent;properties:Record<string,string|number|boolean>;expires:number}[]=[];
@@ -35,3 +37,9 @@ export function track(name:AnalyticsEvent,properties:AnalyticsProperties={}) {
   flushAnalytics();
 }
 export function eventProperties(event:Pick<CultureEvent,'id'|'category'|'source'>) {return {event_id:event.id,category:event.category,organizer:event.source};}
+/** The active card/map filters, for reports such as results_empty. A chosen venue is reported only as `selected`. */
+export function filterProperties(query:Pick<EventQuery,'profile'|'category'|'period'|'from'|'to'|'neighbourhood'|'place'|'free'>) {
+  const custom=query.period==='custom';
+  return {profile:query.profile,category:query.category,period:query.period,date_from:custom?query.from:undefined,date_to:custom?query.to:undefined,
+    neighbourhood:query.neighbourhood||'all',place:query.place?'selected':'all',free:query.free==='1'};
+}

@@ -5,11 +5,12 @@ import { familyAudienceSql } from './audience-sql';
 import { matchesProfile } from './profiles';
 import { notificationPreferencesSchema, type NotificationPreferences } from './notification-preferences';
 import type { PushSubscriber } from './push-store';
+import { markPushUrl, type PushKind } from './attribution';
 import type { CultureEvent } from './types';
 
 export interface PushPayload { title: string; body: string; url: string; tag: string }
 export interface PushPlan {
-  key: string; kind: 'changes' | 'reminders' | 'weekend' | 'new'; payload: PushPayload;
+  key: string; kind: PushKind; payload: PushPayload;
   newCheck?: string; savedState?: { id: string; fingerprint: string }[];
 }
 type SavedEvent = Omit<CultureEvent, 'status'> & { status: 'active' | 'cancelled' | 'withdrawn'; fingerprint: string; esTitle: string; esHours: string; esPlace: string };
@@ -84,7 +85,7 @@ export function planForSubscriber(subscriber: PushSubscriber, now = new Date()):
   const language=preferences.language,eu=language==='eu';
   const base=`/${language}`,browse=new URLSearchParams({profile:preferences.profile});
   if(preferences.categories.length===1)browse.set('category',preferences.categories[0]);
-  const make=(key:string,kind:PushPlan['kind'],title:string,body:string,url:string):PushPlan=>({key,kind,payload:{title,body:body.slice(0,230),url,tag:hash(key).slice(0,24)}});
+  const make=(key:string,kind:PushKind,title:string,body:string,url:string):PushPlan=>({key,kind,payload:{title,body:body.slice(0,230),url:markPushUrl(url,kind),tag:hash(key).slice(0,24)}});
   if(preferences.changes&&changes.length) {
     const key='changes:'+hash(changes.map(event=>event.id+event.fingerprint).sort().join('|'));
     if(!seen(key))return {...make(key,'changes',eu?'Zure planen aldaketak':'Cambios en tus planes',`${changes[0].title}. ${eu?'Ikusi eguneratutako data, ordutegia eta egoera.':'Consulta la fecha, el horario y el estado actualizados.'}`,`${base}/eventos/${changes[0].id}`),savedState:changes.map(event=>({id:event.id,fingerprint:event.fingerprint}))};

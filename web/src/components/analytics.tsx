@@ -3,11 +3,19 @@
 import Script from 'next/script';
 import { useEffect, useState } from 'react';
 import { analyticsEnabled, analyticsEvents, flushAnalytics, track, type AnalyticsEvent } from '@/lib/analytics';
+import { readPushOpen } from '@/lib/attribution';
 
 export function Analytics() {
   const [enabled,setEnabled]=useState(false);
   useEffect(()=>{
     setEnabled(analyticsEnabled());
+    // Runs in the hydration commit, before Discovery rewrites the URL from its own state.
+    const push=readPushOpen(window.location.search);
+    if(push) {
+      track('push_opened',{kind:push.kind,event_id:window.location.pathname.match(/\/eventos\/([^/]+)$/)?.[1]});
+      // Without the marker, a reload or a copied link is not counted as a second open.
+      window.history.replaceState(null,'',window.location.pathname+push.search+window.location.hash);
+    }
     const clicked=(event:MouseEvent)=>{
       const element=event.target instanceof Element?event.target.closest<HTMLElement>('[data-analytics-event]'):null;
       const name=element?.dataset.analyticsEvent as AnalyticsEvent|undefined;

@@ -9,7 +9,7 @@ import type { EventQuery } from '@/lib/events';
 import { dictionary } from '@/lib/i18n';
 import { neighbourhoodLabel } from '@/lib/neighbourhoods';
 import { EventWhen } from './event-when';
-import { eventProperties, track } from '@/lib/analytics';
+import { eventProperties, filterProperties, track } from '@/lib/analytics';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import './event-map.css';
@@ -68,7 +68,7 @@ export default function EventMap({query,language,saved,onDetails,onCards,onFacet
   const t=copy[language],d=dictionary(language);
   const [snapshot,setSnapshot]=useState<{key:string;page:EventMapPage}|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(true);
   const [selected,setSelected]=useState<string|null>(null),[opening,setOpening]=useState<string|null>(null),[detailError,setDetailError]=useState(false),[reload,setReload]=useState(0);
-  const panel=useRef<HTMLDivElement>(null),detailRequest=useRef<AbortController|null>(null),facets=useRef(onFacets);
+  const panel=useRef<HTMLDivElement>(null),detailRequest=useRef<AbortController|null>(null),facets=useRef(onFacets),emptyReport=useRef('');
   facets.current=onFacets;
   const params=useMemo(()=>new URLSearchParams({...Object.fromEntries(Object.entries(query).filter(([key,value])=>!['page','limit','ids'].includes(key)&&value!==undefined).map(([key,value])=>[key,String(value)])),lang:language}).toString(),[query,language]);
   const current=snapshot?.key===params?snapshot.page:null;
@@ -91,6 +91,14 @@ export default function EventMap({query,language,saved,onDetails,onCards,onFacet
     return()=>{active=false;request?.abort();clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
   },[params,reload]);
   useEffect(()=>{track('map_view_opened',{profile:query.profile});},[]);
+  // no_events: nothing matches these filters. no_locations: matches exist, but none has an exact venue location.
+  const emptyStatus=!current?'':!current.total?'no_events':!current.mapped?'no_locations':'';
+  useEffect(()=>{
+    if(!emptyStatus){if(current)emptyReport.current='';return;}
+    if(emptyReport.current===params+emptyStatus)return; // The five-minute refresh does not report again.
+    emptyReport.current=params+emptyStatus;
+    track('results_empty',{...filterProperties(query),view:'map',status:emptyStatus});
+  },[emptyStatus,params,query,current]);
   useEffect(()=>{panel.current?.scrollTo({top:0});},[selected]);
   useEffect(()=>()=>detailRequest.current?.abort(),[]);
   const choose=useCallback((id:string)=>{setSelected(id);setDetailError(false);track('map_venue_selected',{venue_id:id});},[]);

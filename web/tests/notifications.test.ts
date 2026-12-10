@@ -88,20 +88,20 @@ test('new-event digests exclude old catalogue entries, honour the profile and de
   storeEvents([event('kk-102','Concierto nuevo'),event('kk-103','Nueva película','cinema')]);
   db().prepare("UPDATE event_first_seen SET first_seen_at='2026-11-24T13:00:00Z' WHERE event_id IN ('kk-102','kk-103')").run();
   const now=new Date('2026-11-24T17:00:00Z'),plan=planForSubscriber(sub,now)!;
-  assert.equal(plan.kind,'new');assert.match(plan.payload.body,/1 plan nuevo: Concierto nuevo/);assert.doesNotMatch(plan.payload.body,/Nueva película/);
+  assert.equal(plan.kind,'new');assert.match(plan.payload.url,/[?&]ref=push&kind=new$/);assert.match(plan.payload.body,/1 plan nuevo: Concierto nuevo/);assert.doesNotMatch(plan.payload.body,/Nueva película/);
   commitPlan(sub.id,plan,now);assert.equal(planForSubscriber(sub,new Date('2026-11-24T18:00:00Z')),undefined);
 });
 test('weekend suggestions wait until Friday at 17:00 in Madrid',()=>{
   storeEvents([event('kk-100','Concierto del sábado','music','2026-11-28')]);const sub=subscriber({weekend:true});
   assert.equal(planForSubscriber(sub,new Date('2026-11-27T15:59:00Z')),undefined);
   const plan=planForSubscriber(sub,new Date('2026-11-27T16:00:00Z'))!;
-  assert.equal(plan.kind,'weekend');assert.match(plan.payload.url,/period=weekend/);
+  assert.equal(plan.kind,'weekend');assert.match(plan.payload.url,/period=weekend/);assert.match(plan.payload.url,/[?&]ref=push&kind=weekend$/);
 });
 test('saved-event reminders are bundled the previous evening and sent once',()=>{
   storeEvents([event()]);const sub=subscriber({reminders:true,savedIds:['kk-100']});
   assert.equal(planForSubscriber(sub,new Date('2026-11-24T16:00:00Z')),undefined);
   const now=new Date('2026-11-24T17:00:00Z'),plan=planForSubscriber(sub,now)!;
-  assert.equal(plan.kind,'reminders');commitPlan(sub.id,plan,now);
+  assert.equal(plan.kind,'reminders');assert.equal(plan.payload.url,'/es?saved=1&ref=push&kind=reminders');commitPlan(sub.id,plan,now);
   assert.equal(planForSubscriber(sub,new Date('2026-11-24T18:00:00Z')),undefined);
 });
 test('saved-event changes wait through quiet hours and survive until a successful delivery',()=>{
@@ -110,7 +110,7 @@ test('saved-event changes wait through quiet hours and survive until a successfu
   db().prepare("UPDATE event_translations SET hours='20:00' WHERE event_id='kk-100'").run();
   assert.equal(planForSubscriber(sub,new Date('2026-11-24T20:00:00Z')),undefined);
   const now=new Date('2026-11-25T08:00:00Z'),plan=planForSubscriber(sub,now)!;
-  assert.equal(plan.kind,'changes');assert.equal(plan.payload.url,'/es/eventos/kk-100');
+  assert.equal(plan.kind,'changes');assert.equal(plan.payload.url,'/es/eventos/kk-100?ref=push&kind=changes');
   commitPlan(sub.id,plan,now);assert.equal(planForSubscriber(sub,new Date('2026-11-25T09:00:00Z')),undefined);
 });
 test('saved-event changes between opt-in and the first scheduled check are detected',()=>{
@@ -127,7 +127,7 @@ test('natural event expiry is silent, while early withdrawal of an ongoing exhib
   db().prepare('INSERT INTO event_origins VALUES (?,?,?,?,?,0,0)').run('tabakalera','withdrawn','kk-101','https://www.tabakalera.eus/es/withdrawn','2026-11-25T18:00:00Z');
   db().prepare("UPDATE events SET end_date='2026-11-25' WHERE id='kk-101'").run();
   const plan=planForSubscriber(sub,new Date('2026-11-26T09:00:00Z'));
-  assert.equal(plan?.kind,'changes');assert.equal(plan?.payload.url,'/es/eventos/kk-101');
+  assert.equal(plan?.kind,'changes');assert.equal(plan?.payload.url,'/es/eventos/kk-101?ref=push&kind=changes');
 });
 test('two-alert daily cap and a thirty-minute gap apply across notification kinds',()=>{
   storeEvents([event()]);const sub=subscriber({reminders:true,savedIds:['kk-100']});
@@ -187,6 +187,8 @@ test('service worker shows pushes and restricts notification navigation to this 
   let complete:Promise<unknown>|undefined;
   handlers.push({data:{json:()=>({title:'Tu plan',body:'Mañana',url:'https://outside.test/steal'})},waitUntil:(promise:Promise<unknown>)=>{complete=promise;}});
   await complete;assert.equal(notification.data.url,'/es');assert.equal(notification.title,'Tu plan');
+  handlers.push({data:{json:()=>({title:'Tu plan',body:'Mañana',url:'/eu/eventos/kk-100?ref=push&kind=changes'})},waitUntil:(promise:Promise<unknown>)=>{complete=promise;}});
+  await complete;assert.equal(notification.data.url,'/eu/eventos/kk-100?ref=push&kind=changes');
 });
 test('family discovery and notification digests use the same evidence across both translations',()=>{
   const child=event('kk-501','Un viaje','theatre','2026-11-28');child.translations.eu.description='Adina: + 5 urte';
