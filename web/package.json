@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "scrape": "tsx scripts/scrape.ts",
+    "duplicates": "tsx scripts/duplicates.ts",
     "notify": "tsx scripts/notify.ts"
   },
   "dependencies": {

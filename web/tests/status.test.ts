@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
-import { db } from '../src/lib/db';
+import { db, storeEvents } from '../src/lib/db';
 import { nextImport, scraperStatus } from '../src/lib/scraper-status';
 import { GET, POST } from '../src/app/status/route';
 
@@ -24,6 +24,10 @@ run('donostia-kultura', 2, 'success', 196);
 run('tabakalera', 14 * 24, 'success', 80);
 for (const hours of [13 * 24, 30, 2]) run('tabakalera', hours, 'failed', 0, 'Tabakalera session has a reversed date range <script>alert(1)</script>');
 run('kulturklik', 1, 'success', 536, null, [typo]);
+const amanda = { title: 'Amanda <b>', description: '', place: 'Tabakalera', price: '', hours: '20:00', url: '', ticketUrl: '' };
+storeEvents([{ id: 'tb-14402-428789', source: 'tabakalera', externalId: '14402-428789', category: 'music', startDate: '2027-01-30', endDate: '2027-01-30', image: '', eventLanguage: '', translations: { es: amanda, eu: amanda } }]);
+db().prepare("INSERT INTO event_aliases VALUES ('kk-2026120805030997','tb-14402-428789','same page and title',?)").run(hoursAgo(1));
+db().prepare("INSERT INTO event_aliases VALUES ('kk-1','tb-14402-428789','same page and title',?)").run(hoursAgo(10 * 24));
 
 test('importer states show failures, their start and skipped records', () => {
   const status = scraperStatus(now), [dk, tab, kk] = status.importers;
@@ -41,6 +45,12 @@ test('a run still marked as running after its time limit is shown as not finishe
   const [dk] = scraperStatus(now).importers;
   assert.equal(dk.runs[0].status, 'interrupted'); assert.equal(dk.state, 'failing');
   db().prepare("DELETE FROM scraper_runs WHERE status='running'").run();
+});
+
+test('merged duplicates show how many were merged in the last week, and the latest ones', () => {
+  const { merges } = scraperStatus(now);
+  assert.equal(merges.lastWeek, 1);
+  assert.deepEqual(merges.recent.map(item => [item.id, item.eventId, item.title]), [['kk-2026120805030997', 'tb-14402-428789', 'Amanda <b>'], ['kk-1', 'tb-14402-428789', 'Amanda <b>']]);
 });
 
 test('the next import follows the six-hour UTC schedule', () => {
@@ -66,6 +76,8 @@ test('the status page needs the key, keeps it out of the address bar and escapes
   const html = await page.text();
   assert.match(html, /1 of 3 importers is failing/); assert.match(html, /Función de noche/); assert.match(html, /14357-428076/);
   assert.doesNotMatch(html, /<script>alert/); assert.match(html, /&#60;script&#62;alert/);
+  assert.match(html, /Merged duplicates/); assert.match(html, /1 in the last 7 days/);
+  assert.match(html, /<a href="\/es\/eventos\/tb-14402-428789">Amanda &#60;b&#62;<\/a>/);
 
   const posted = await POST(new NextRequest('https://lacultureta.com/status', { method: 'POST', body: new URLSearchParams({ key: 'test-key' }) }));
   assert.equal(posted.status, 303);

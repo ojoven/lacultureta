@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { db } from './db';
+import { currentEventId, db } from './db';
 import { categories, type CultureEvent, type EventPage, type Language, type EventMapPage, type MapVenue, type MapEvent } from './types';
 import { dateWindow, madridToday, validCalendarDate } from './dates';
 import { familyAudienceSql } from './audience-sql';
@@ -56,11 +56,17 @@ function eventConditions(query:EventQuery) {
     values.push(search, search, search);
   }
   if (query.ids !== undefined) {
-    const ids = query.ids.split(',').filter(id => /^[a-zA-Z0-9_-]{1,80}$/.test(id)).slice(0, 100);
+    const ids = [...new Set(requestedIds(query).map(currentEventId))];
     where.push(ids.length ? `e.id IN (${ids.map(() => '?').join(',')})` : '0');
     values.push(...ids);
   }
   return {clause:where.join(' AND '),values};
+}
+const requestedIds = (query: EventQuery) => (query.ids ?? '').split(',').filter(id => /^[a-zA-Z0-9_-]{1,80}$/.test(id)).slice(0, 100);
+/** Saved IDs of merged duplicates, so that a device can replace them with the IDs of the events they were merged into. */
+function mergedIds(query: EventQuery) {
+  const aliases = Object.fromEntries(requestedIds(query).map(id => [id, currentEventId(id)]).filter(([id, current]) => id !== current));
+  return Object.keys(aliases).length ? { aliases } : {};
 }
 function eventFacets(query:EventQuery) {
   const database=db();
@@ -77,7 +83,7 @@ export function listEvents(query: EventQuery): EventPage {
     ORDER BY CASE WHEN julianday(e.end_date)-julianday(e.start_date)>14 THEN 1 ELSE 0 END,
     MAX(e.start_date, ?), CASE WHEN e.image = '' THEN 1 ELSE 0 END, t.hours, e.id LIMIT ? OFFSET ?`)
     .all(...values, madridToday(), query.limit, (query.page - 1) * query.limit) as CultureEvent[];
-  return {events:events.map(e=>({...e,isFree:!!e.isFree})),total,page:query.page,pages:Math.ceil(total/query.limit),...eventFacets(query)};
+  return {events:events.map(e=>({...e,isFree:!!e.isFree})),total,page:query.page,pages:Math.ceil(total/query.limit),...eventFacets(query),...mergedIds(query)};
 }
 /** A complete, compact map snapshot. Card pagination never limits its venue counts. */
 export function listMapEvents(query:EventQuery):EventMapPage {

@@ -112,6 +112,9 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
     }).then(next => {
       loadedQuery.current=JSON.stringify(query);
       setData(previous => query.page > 1 && !savedView ? { ...next, events: [...previous.events, ...next.events.filter(e => !previous.events.some(p => p.id === e.id))] } : next);
+      // A saved event was merged with a duplicate: keep the ID of the event it was merged into.
+      const aliases = next.aliases;
+      if (aliases) setSaved(ids => [...new Set(ids.map(id => aliases[id] || id))]);
       setLoading(false);
     }).catch(e => { if (e.name !== 'AbortError') { setLoading(false); setError(true); } });
     return () => controller.abort();

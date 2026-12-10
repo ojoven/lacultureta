@@ -1,10 +1,12 @@
 import { db, storeEvents } from '../db';
 import type { mergeImports } from './merge';
 import type { SkippedRecord } from './skipped';
+import { deduplicateStoredEvents, type Duplicate } from './dedupe';
 export interface ImportRun { source:string; status:string; count:number; error?:string; skipped?:SkippedRecord[]; runId?:number|bigint }
-export function persistSnapshot(merged:ReturnType<typeof mergeImports>,results:ImportRun[],started:string,today:string) {
+/** Stores an import, then merges duplicate events. Returns the merged duplicates. */
+export function persistSnapshot(merged:ReturnType<typeof mergeImports>,results:ImportRun[],started:string,today:string):Duplicate[] {
   const database=db();
-  database.transaction(()=>{
+  return database.transaction(()=>{
     storeEvents(merged.events);
     const originStatement=database.prepare(`INSERT INTO event_origins(source,origin_key,event_id,url,last_seen_at,active,cancelled) VALUES (@source,@originKey,@eventId,@url,@now,1,@cancelled)
       ON CONFLICT(source,origin_key) DO UPDATE SET event_id=excluded.event_id,url=excluded.url,last_seen_at=excluded.last_seen_at,active=1,cancelled=excluded.cancelled`);
@@ -24,5 +26,7 @@ export function persistSnapshot(merged:ReturnType<typeof mergeImports>,results:I
     database.prepare(`UPDATE events SET end_date=date(?,'-1 day') WHERE end_date>=? AND EXISTS(SELECT 1 FROM event_origins o WHERE o.event_id=events.id AND o.source<>'kulturklik' AND o.cancelled=1)`).run(today,today);
     if(results.some(r=>r.source==='kulturklik'&&r.status==='success'))database.prepare(`UPDATE events SET end_date=date(?,'-1 day') WHERE id LIKE 'kk-%' AND last_seen_at<? AND end_date>=?
       AND NOT EXISTS(SELECT 1 FROM event_origins o WHERE o.event_id=events.id AND o.active=1)`).run(today,started,today);
+    // Two sources can list the same event. Merging in the same transaction means a duplicate is never visible.
+    return deduplicateStoredEvents(database,today);
   })();
 }

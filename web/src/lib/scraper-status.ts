@@ -29,7 +29,12 @@ export interface ImporterStatus {
   /** Upcoming events that this importer currently supplies. An event can come from more than one importer. */
   upcomingEvents: number; runs: ImportRunSummary[];
 }
-export interface ScraperStatus { checkedAt: string; state: ImporterState; upcomingEvents: number; nextImport: string; importers: ImporterStatus[] }
+/** A duplicate that an import merged into another event. `id` is the removed ID; it still leads to `eventId`. */
+export interface MergeSummary { id: string; eventId: string; title: string; reason: string; mergedAt: string }
+export interface ScraperStatus {
+  checkedAt: string; state: ImporterState; upcomingEvents: number; nextImport: string; importers: ImporterStatus[];
+  merges: { lastWeek: number; recent: MergeSummary[] };
+}
 
 type RunRow = { id: number; started_at: string; finished_at: string | null; status: string; event_count: number; error: string | null; skipped: string | null };
 function summary(row: RunRow, now: Date): ImportRunSummary {
@@ -68,5 +73,8 @@ export function scraperStatus(now = new Date()): ScraperStatus {
   });
   const { count } = database.prepare('SELECT COUNT(*) AS count FROM events WHERE end_date>=?').get(today) as { count: number };
   const state = list.reduce<ImporterState>((worst, item) => severity.indexOf(item.state) > severity.indexOf(worst) ? item.state : worst, 'ok');
-  return { checkedAt: now.toISOString(), state, upcomingEvents: count, nextImport: nextImport(now), importers: list };
+  const merged = database.prepare(`SELECT a.id,a.event_id AS eventId,COALESCE(t.title,'') AS title,a.reason,a.merged_at AS mergedAt FROM event_aliases a
+    LEFT JOIN event_translations t ON t.event_id=a.event_id AND t.language='es' ORDER BY a.merged_at DESC,a.id LIMIT 10`).all() as MergeSummary[];
+  const lastWeek = (database.prepare('SELECT COUNT(*) AS count FROM event_aliases WHERE merged_at>=?').get(new Date(now.getTime() - 7 * 86400000).toISOString()) as { count: number }).count;
+  return { checkedAt: now.toISOString(), state, upcomingEvents: count, nextImport: nextImport(now), importers: list, merges: { lastWeek, recent: merged } };
 }

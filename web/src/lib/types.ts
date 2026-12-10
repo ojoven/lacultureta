@@ -15,7 +15,11 @@ export interface CultureEvent extends EventTranslation {
   endDate: string; image: string; eventLanguage: string; isFree: boolean;
   status?: 'cancelled' | 'withdrawn';
 }
-export interface EventPage { events: CultureEvent[]; total: number; page: number; pages: number; places: string[]; neighbourhoods: string[]; updatedAt: string | null }
+export interface EventPage {
+  events: CultureEvent[]; total: number; page: number; pages: number; places: string[]; neighbourhoods: string[]; updatedAt: string | null;
+  /** Requested IDs of merged duplicates, with the ID of the event each one was merged into. */
+  aliases?: Record<string, string>;
+}
 
 export type MapEvent=Pick<CultureEvent,'id'|'source'|'category'|'title'|'startDate'|'endDate'|'hours'|'image'|'price'|'isFree'>;
 export interface MapVenue {

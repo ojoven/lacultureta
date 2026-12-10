@@ -46,7 +46,19 @@ function importerCard(item: ImporterStatus, now: number) {
     </dl>
     ${notice}
     ${item.lastRun ? skippedList(item.lastRun) : ''}
-    ${history ? `<details${failing ? ' open' : ''}><summary>Recent imports</summary><table><thead><tr><th>Started</th><th>Result</th><th class="number">Events</th><th>Note</th></tr></thead><tbody>${history}</tbody></table></details>` : ''}
+    ${history ? `<details${failing ? ' open' : ''}><summary>Recent imports</summary><table><thead><tr><th>Started</th><th>Result</th><th class="number">Events</th><th class="note">Note</th></tr></thead><tbody>${history}</tbody></table></details>` : ''}
+  </section>`;
+}
+
+function mergesCard(merges: ScraperStatus['merges'], now: number) {
+  const rows = merges.recent.map(item => `<tr><td>${escape(clock.format(new Date(item.mergedAt)))}</td>
+    <td><a href="/es/eventos/${encodeURIComponent(item.eventId)}">${escape(item.title || item.eventId)}</a></td><td>${escape(item.reason)}</td><td class="note">${escape(item.id)}</td></tr>`).join('');
+  return `<section class="importer" aria-labelledby="merges">
+    <div class="importer-heading"><h2 id="merges">Merged duplicates</h2><span class="badge">${merges.lastWeek} in the last 7 days</span></div>
+    <p class="quiet merges-intro">When two sources list the same event, the import keeps one event. The other ID still leads to it, so saved plans and shared links work.
+      Run <code>npm run duplicates</code> to see what the next import would merge.</p>
+    ${rows ? `<details><summary>Latest merges${merges.recent[0] ? ` · ${when(merges.recent[0].mergedAt, now)}` : ''}</summary><table><thead><tr><th>Merged</th><th>Kept event</th><th>Evidence</th><th class="note">Removed ID</th></tr></thead><tbody>${rows}</tbody></table></details>`
+      : '<p class="quiet merges-intro">No duplicates merged yet.</p>'}
   </section>`;
 }
 
@@ -75,6 +87,7 @@ details{margin-top:18px}summary{cursor:pointer;font-weight:700;font-size:14px}ta
 th{text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line)}td{padding:7px 8px;border-bottom:1px solid #eef0ea;vertical-align:top}
 .number{text-align:right}.note{color:var(--muted);overflow-wrap:anywhere}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:var(--muted)}
 .run-success .dot{background:var(--ok)}.run-failed .dot,.run-interrupted .dot{background:var(--coral)}.run-running .dot{background:#e0a800}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace}.merges-intro{margin-top:10px;font-size:15px}
 footer{margin-top:32px;font-size:14px;color:var(--muted)}footer p+p{margin-top:6px}
 .key-form{max-width:380px;margin:12vh auto 0;display:flex;flex-direction:column;gap:14px}.key-form label{font-weight:700;font-size:14px}
 .key-form input{font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#fff}.key-form button{font:inherit;font-weight:700;padding:12px 18px;border:0;border-radius:8px;background:var(--coral);color:#fff;cursor:pointer}
@@ -93,6 +106,7 @@ export function renderStatusPage(status: ScraperStatus) {
     <div class="facts"><span><strong>${status.upcomingEvents}</strong> upcoming events in the agenda</span><span>Checked ${when(status.checkedAt, now)}</span><span>Next import ${when(status.nextImport, now)}</span><a href="/status">Refresh</a></div>
   </div>
   ${status.importers.map(item => importerCard(item, now)).join('')}
+  ${mergesCard(status.merges, now)}
   <footer><p>Times are Madrid time. Imports run every six hours. When a source fails, its previous events stay in the agenda until a later import succeeds.</p>
   <p>A record with invalid data, such as an end date before its start date, is skipped. The rest of its source is still imported. If many records are invalid at once, the source probably changed its format, so the whole import stops.</p></footer>
 </main>`);

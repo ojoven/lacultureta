@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { db } from './db';
+import { currentEventId, db } from './db';
 import { addDays, dateWindow, madridToday } from './dates';
 import { familyAudienceSql } from './audience-sql';
 import { matchesProfile } from './profiles';
@@ -35,10 +35,12 @@ export function notificationTtl(now = new Date()) {
 }
 export function savedSnapshot(subscriber: Pick<PushSubscriber, 'id'>, preferences: NotificationPreferences): SavedEvent[] {
   const database=db();
-  if(!preferences.savedIds.length) { database.prepare('DELETE FROM push_saved_state WHERE subscription_id=?').run(subscriber.id);return []; }
-  const marks=preferences.savedIds.map(()=>'?').join(',');
-  database.prepare(`DELETE FROM push_saved_state WHERE subscription_id=? AND event_id NOT IN (${marks})`).run(subscriber.id,...preferences.savedIds);
-  const rows=database.prepare(`${eventSelect} WHERE e.id IN (${marks})`).all(preferences.language,...preferences.savedIds) as SavedEvent[];
+  // A device can still hold the ID of a merged duplicate.
+  const savedIds=[...new Set(preferences.savedIds.map(currentEventId))];
+  if(!savedIds.length) { database.prepare('DELETE FROM push_saved_state WHERE subscription_id=?').run(subscriber.id);return []; }
+  const marks=savedIds.map(()=>'?').join(',');
+  database.prepare(`DELETE FROM push_saved_state WHERE subscription_id=? AND event_id NOT IN (${marks})`).run(subscriber.id,...savedIds);
+  const rows=database.prepare(`${eventSelect} WHERE e.id IN (${marks})`).all(preferences.language,...savedIds) as SavedEvent[];
   for(const event of rows) {
     const origins=database.prepare("SELECT active,cancelled FROM event_origins WHERE event_id=? AND source<>'kulturklik'").all(event.id) as {active:number;cancelled:number}[];
     event.status=origins.some(origin=>origin.cancelled)?'cancelled':origins.length&&!origins.some(origin=>origin.active)?'withdrawn':'active';

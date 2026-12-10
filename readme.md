@@ -65,17 +65,41 @@ SCRAPER_FETCH_METHOD=chrome-http SCRAPER_CACHE_TTL_MS=0 npm --prefix web run scr
 
 Install the Python helper with `python3 -m venv /path/to/venv` and `/path/to/venv/bin/pip install -r ops/requirements-scraper.txt`. On the production server the helper lives at `/opt/lacultureta/scraper-venv`. `ops/deploy.sh` prepares this dependency when needed. `ops/setup-scraper.sh` can also prepare it directly on Ubuntu. Python helper requests and browser fallback navigation are restricted to the two source hosts.
 
+Useful optional settings: `SCRAPER_FETCH_METHOD` (`http`, `chrome-http`, `chromium` selects the first method), `SCRAPER_INTERVAL_MS`, `SCRAPER_MAX_REQUESTS`, `SCRAPER_CACHE_TTL_MS`, `SCRAPER_PYTHON_PATH`, `SCRAPER_CHROME_PATH`. The health endpoint reports the most recent result for each importer under `sources`.
+
+### Duplicate events
+
+Two sources sometimes list the same event as two records that the import does not match. For example, Tabakalera lists Kutxa Fundazioa concerts at Tabakalera, and Kutxa Fundazioa also publishes them in Kulturklik. After each import, and in the same transaction, the import compares the stored upcoming events and merges duplicates (`web/src/lib/scrapers/dedupe.ts`). Two events are one event only when they have the same start and end dates, no conflicting catalogue venue and no conflicting start time. They also need one of these kinds of evidence:
+
+- the same event page and the same title;
+- the same event page and the same start time, when no other date uses that page;
+- the same title, start time and venue;
+- the same title over a run of a week or more, such as an exhibition.
+
+Titles match when every word of the shorter title is in the other title, in Spanish or Basque. "San Sebastián" counts as "Donostia". A page loses its language marker (`/es/`, `/eu_ES/`) before the comparison. A listing page, such as an agenda, or a page that more than two events use on one day is not evidence. Start times up to 30 minutes apart, as when one source gives the time the doors open, count only with the same page and title. Two records from one organiser agenda are never merged, because an organiser lists separate sessions as separate records.
+
+The kept event is one that an organiser agenda lists, then the oldest one. It takes the other event's source records, fills its own empty fields from it, and keeps the earlier first-seen time, so a merge does not announce the event as new. The removed ID stays in `event_aliases`. Its page redirects (308) to the kept event, the event API and calendar file answer for it, and saved-plan notifications follow it. A device that opens its saved plans receives the new IDs and replaces the old ones. The next imports keep the two records on the kept event.
+
+The rules were checked against the 588 upcoming events stored on 10 December 2026. They merge the 21 duplicates found by review and none of the look-alikes, such as different sessions of one activity or different shows at the same time and venue. That review is the fixture in `web/tests/fixtures/stored-duplicates.json`. One known miss: "Kea Vocal Ensemble" and "KEA AHOTS TALDEA" share only one title word, so they stay separate. A looser rule would also merge different films that start at the same time in Tabakalera's two cinemas.
+
+```sh
+# List what the next import would merge among the stored events. It changes nothing.
+npm --prefix web run duplicates
+```
+
+The status page lists the latest merges. A dry run of the import also lists the duplicates among the stored events.
+
+### Invalid records
+
 One invalid record does not stop a source. Organisers sometimes publish a record with a typo, such as an end date before its start date. That record is skipped and stored with the import run, and the rest of the source is imported. A session is ignored only when both of its dates are in the past, so a typo with a future date is reported, not dropped. More than three invalid records, and more than 10% of the valid ones, usually mean that the source changed its format. Then the whole source fails and its previous records stay active. Before this rule, one Tabakalera typo stopped both Tabakalera and Kulturklik (which republishes Tabakalera's data) from 26 November to 10 December 2026. Skipped records are listed on the status page below.
 
 ### Importer status page
 
-`/status` shows each importer's last import, last success, the upcoming events it supplies, its recent imports and any skipped records. It also shows when a source started failing and its last error. It is a route handler, not a site page, so it loads no analytics.
+`/status` shows each importer's last import, last success, the upcoming events it supplies, its recent imports and any skipped records. It also shows when a source started failing and its last error, and the duplicates that imports merged. It is a route handler, not a site page, so it loads no analytics.
 
 The page needs a key. On the server, `STATUS_KEY` is read from `/etc/lacultureta/status.env` (root-owned, mode 600). Without that file the page returns 404. The key is not in this repository, because the repository is public. To change the key, edit the file and run `sudo systemctl restart lacultureta`.
 
 Open `/status` and enter the key in the form. `/status?key=…` also works, but the key then appears in the web server's access log. Either way, the server sets an HttpOnly cookie for 30 days and redirects to `/status`, so the key does not stay in the address bar or the browser history.
-
-Useful optional settings: `SCRAPER_FETCH_METHOD` (`http`, `chrome-http`, `chromium` selects the first method), `SCRAPER_INTERVAL_MS`, `SCRAPER_MAX_REQUESTS`, `SCRAPER_CACHE_TTL_MS`, `SCRAPER_PYTHON_PATH`, `SCRAPER_CHROME_PATH`. The health endpoint reports the most recent result for each importer under `sources`.
 
 ## Profiles and mobile notifications
 

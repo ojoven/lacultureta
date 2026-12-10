@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { CalendarDays, ExternalLink, MapPin, ChevronLeft } from 'lucide-react';
 import { getEvent } from '@/lib/events';
+import { currentEventId } from '@/lib/db';
 import { dictionary } from '@/lib/i18n';
 import type { Language } from '@/lib/types';
 import { Header } from '@/components/header';
@@ -12,13 +13,16 @@ import { EventImage, sourceNames } from '@/components/event-card';
 import { ticketLink } from '@/lib/attribution';
 export const dynamic='force-dynamic';
 type Props={params:Promise<{lang:Language;id:string}>};
+/** A merged duplicate's page moves to the event it was merged into. Metadata runs first, so the redirect is a real 308. */
+function redirectMerged(lang:Language,id:string){const current=currentEventId(id);if(current!==id)permanentRedirect(`/${lang}/eventos/${current}`);}
 export async function generateMetadata({params}:Props):Promise<Metadata>{
   const {lang,id}=await params;const event=getEvent(id,lang);
+  if(!event)redirectMerged(lang,id);
   if(!event)return {title:'Plan no encontrado',robots:{index:false}};
   return {title:event.title,description:event.description.slice(0,155),alternates:{canonical:`/${lang}/eventos/${id}`,languages:{es:`/es/eventos/${id}`,eu:`/eu/eventos/${id}`}},openGraph:{title:event.title,description:event.description.slice(0,155),images:event.image?[event.image]:[]}};
 }
 export default async function EventPage({params}:Props){
-  const {lang,id}=await params;const event=getEvent(id,lang);if(!event)notFound();const t=dictionary(lang);
+  const {lang,id}=await params;const event=getEvent(id,lang);if(!event){redirectMerged(lang,id);notFound();}const t=dictionary(lang);
   const endDate=event.endDate<event.startDate?event.startDate:event.endDate;
   const notice=event.status==='cancelled'?(lang==='eu'?'Antolatzaileak ekitaldia ezeztatu du.':'El organizador ha cancelado este evento.'):event.status==='withdrawn'?(lang==='eu'?'Ekitaldia ez da jada antolatzailearen agendan agertzen. Egiaztatu xehetasunak webgune ofizialean.':'Este evento ya no aparece en la agenda del organizador. Comprueba los detalles en la web oficial.'):null;
   const structured={ '@context':'https://schema.org','@type':'Event',name:event.title,description:event.description,startDate:event.startDate,endDate,eventStatus:event.status==='cancelled'?'https://schema.org/EventCancelled':undefined,image:event.image?[event.image]:undefined,url:`https://lacultureta.com/${lang}/eventos/${id}`,location:{'@type':'Place',name:event.place,address:{'@type':'PostalAddress',addressLocality:'Donostia / San Sebastián',addressCountry:'ES'}},isAccessibleForFree:event.isFree};

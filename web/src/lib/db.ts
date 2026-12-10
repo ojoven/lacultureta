@@ -63,6 +63,12 @@ export function db() {
       event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, first_seen_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS first_seen_date ON event_first_seen(first_seen_at);
+    -- A duplicate event merged into another one. Its ID still leads to the event it was merged into.
+    CREATE TABLE IF NOT EXISTS event_aliases (
+      id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL, merged_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS aliases_event ON event_aliases(event_id);
     CREATE TABLE IF NOT EXISTS push_subscriptions (
       id TEXT PRIMARY KEY, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
       token_hash TEXT NOT NULL UNIQUE, preferences TEXT NOT NULL, requester_hash TEXT NOT NULL,
@@ -123,6 +129,11 @@ export function storeEvents(events: ImportedEvent[]) {
   })();
 }
 
+/** The event that an ID leads to now: for a merged duplicate, the event it was merged into. Any other ID is returned unchanged. */
+export function currentEventId(id: string): string {
+  const alias = db().prepare('SELECT event_id AS id FROM event_aliases a WHERE a.id=? AND NOT EXISTS(SELECT 1 FROM events e WHERE e.id=a.id)').get(id) as {id:string}|undefined;
+  return alias?.id || id;
+}
 /** Internal import snapshot, including both translations, for stable identity matching. */
 export function storedUpcomingEvents(today: string): ImportedEvent[] {
   const rows = db().prepare(`SELECT e.id,e.source,e.external_id AS externalId,e.category,e.start_date AS startDate,

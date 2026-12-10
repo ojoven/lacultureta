@@ -38,10 +38,13 @@ export function mergeImports(fallback: ImportedEvent[], direct: DirectEvent[], s
   const directIds = new Set(existingOrigins.filter(origin=>origin.source!=='kulturklik').map(origin=>origin.event_id));
   const usedDirectBySource = new Map<string, Set<string>>(), usedStored = new Set<string>();
   for (const item of fallback) {
-    const previous = storedMap.get(item.id)||match(item,stored,usedStored);
+    // A record stays with the event it was given before, also after a duplicate merge moved it to another event.
+    const pinned=storedMap.get(originMap.get('kulturklik|'+item.externalId)||'');
+    const previous = pinned||storedMap.get(item.id)||match(item,stored,usedStored);
     const event=previous?(directIds.has(previous.id)?previous:{...item,id:previous.id,externalId:previous.externalId}):item;
     if(previous)usedStored.add(previous.id);
-    events.set(event.id,event);
+    // When merged duplicates share an event, the event's own record gives the content.
+    if(!events.has(event.id)||item.externalId===event.externalId)events.set(event.id,event);
     origins.push({source:'kulturklik',originKey:item.externalId,eventId:event.id,url:item.translations.es.url,cancelled:false});
   }
   let matched=0;
