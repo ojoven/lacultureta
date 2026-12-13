@@ -1,6 +1,8 @@
-# La Cultureta
+# La Cultureta: technical reference
 
-A bilingual cultural agenda for Donostia / San Sebastián. The production app is in `web/` and uses Next.js 16, React 19 and TypeScript. The previous Laravel application remains in the repository for reference. It is not included in deployments.
+How La Cultureta works, in detail: development, the importer, notifications, analytics and the production server. For an overview of the project, see the [README](../README.md).
+
+The production app is in `web/` and uses Next.js 16, React 19 and TypeScript. The previous Laravel application remains in the repository for reference. It is not included in deployments.
 
 Live site: https://lacultureta.com
 
@@ -194,7 +196,7 @@ Swipes in either direction are kept in `lacultureta.swiped.v1` in the browser. T
 
 Cards open details from any point on the card, including the image, with Enter/Space support and drag suppression. The filter bar contains date and category dropdowns plus the extra filters button. Organiser is no longer a user filter.
 
-The SQLite venue registry stores bilingual aliases, addresses, optional longitude/latitude, neighbourhoods, sources and verification status. The municipal culture snapshot seeds verified points. Venue websites supply additional confirmed addresses. Existing events are backfilled and each import updates links. Unresolved places keep null location fields. No venue or neighbourhood filter is added by this change. See [venue data and attribution](web/src/data/venues/README.md).
+The SQLite venue registry stores bilingual aliases, addresses, optional longitude/latitude, neighbourhoods, sources and verification status. The municipal culture snapshot seeds verified points. Venue websites supply additional confirmed addresses. Existing events are backfilled and each import updates links. Unresolved places keep null location fields. No venue or neighbourhood filter is added by this change. See [venue data and attribution](../web/src/data/venues/README.md).
 
 ### Neighbourhood filter and event map
 
