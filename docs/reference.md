@@ -136,6 +136,36 @@ ssh agent 'sudo systemctl status lacultureta-notify.timer --no-pager'
 ssh agent 'sudo journalctl -u lacultureta-notify.service -n 30 --no-pager'
 ```
 
+## MCP server and llms.txt
+
+AI agents can read the agenda in two ways. Both use the same queries as the website, so they give the same events.
+
+**MCP server:** `https://lacultureta.com/mcp` (Streamable HTTP). The route is `web/src/app/mcp/route.ts` and the tools are in `web/src/lib/mcp.ts`. It uses the official SDK, `@modelcontextprotocol/server`. It answers clients of the 2026-07-28 protocol and, without sessions, clients of the 2025 versions.
+
+- `search_events`: filters by period or dates, category, family plans, free events, venue, neighbourhood and words. It returns up to 50 events per page, with a short summary of each one.
+- `get_event`: the full description, the venue with its address and coordinates, and the official, ticket and calendar links. It also accepts the ID of a merged duplicate.
+- `list_venues`: the places that have upcoming events.
+
+The server is public and read-only, with no account, key or cookies. For this reason it accepts requests from any origin. It keeps no state between requests. A request body can have up to 16 KB. Ticket links have the same `utm_source=lacultureta` tag as on the website. Rybbit does not count these requests, because it only runs in the browser.
+
+**JSON API:** `GET /api/events` and `GET /api/events/:id`, for agents that can only open a URL.
+
+**`/llms.txt`** tells agents when to use La Cultureta and how to use the MCP server and the JSON API. It follows the [llms.txt proposal](https://llmstxt.org). The file is `web/public/llms.txt`. A test checks that it names every tool, category and neighbourhood, so update it when you change one of them. Every page links to it with `<link rel="describedby">`.
+
+`robots.txt` blocks `/api/`, except `/api/events`, because `llms.txt` sends agents there. All API answers have the `X-Robots-Tag: noindex` header, which keeps them out of search results.
+
+Two filters work in the MCP server and in the JSON API. The website does not use them:
+
+- Words (`query` in MCP, `q` in the API): every word must appear in the title, place or description. Accents, capital letters and word order do not matter.
+- Venue (`venue`): part of a venue name, in Spanish or Basque. It uses the venue registry, so "Tabakalera" also finds the events listed under a room, such as "Sala 1".
+
+```sh
+# List the tools from a terminal.
+curl -s https://lacultureta.com/mcp -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
 ## Usage analytics
 
 The production site loads `https://analytics.mtorr.es/api/script.js?siteId=339fd640cc48` with Next.js Script after hydration. Tracking is enabled only on `lacultureta.com` and `www.lacultureta.com`, so local previews and tests do not populate the production reports. The Rybbit dashboard controls automatic pageviews, SPA navigation and outbound tracking. The app avoids replacing an unchanged URL when paginating cards.

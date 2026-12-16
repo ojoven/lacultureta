@@ -15,7 +15,24 @@
 - **Saved plans.** Kept in the browser. There is no account.
 - **Notifications** (Web Push), only after the user turns them on: new events for their profile, weekend suggestions, reminders for saved plans and alerts when a saved plan changes. There are quiet hours and a limit of two a day. On iPhone and iPad, they work when the site is added to the Home Screen.
 - **Event pages** with a calendar download, sharing, and links to tickets and to the organiser's page.
+- **For AI agents.** A public [MCP server](#for-ai-agents) and an [llms.txt](https://lacultureta.com/llms.txt) file, so that assistants can answer questions about what to do in Donostia.
 - **Two languages.** Spanish (`/es`) and Basque (`/eu`), with relative dates such as "Este jueves" or "Ostegun honetan".
+
+## For AI agents
+
+La Cultureta has a public MCP server. It is read-only and needs no account or key:
+
+```
+https://lacultureta.com/mcp
+```
+
+Add this address as a custom connector in an assistant that supports remote MCP servers. In Claude Code:
+
+```sh
+claude mcp add --transport http lacultureta https://lacultureta.com/mcp
+```
+
+An agent can then search events by date, category, venue, neighbourhood, price or words, get the details of an event, and list the venues. Agents without MCP can use the JSON API. [llms.txt](https://lacultureta.com/llms.txt) explains both. Details: [MCP server and llms.txt](docs/reference.md#mcp-server-and-llmstxt).
 
 ## Where the events come from
 
@@ -33,6 +50,7 @@ Details: [the importer](docs/reference.md#donostia-kultura-and-tabakalera), [dup
 - **Web app:** Next.js 16 (App Router), React 19 and TypeScript. Server-rendered pages and typed JSON routes.
 - **Data:** SQLite (better-sqlite3), with the venue catalogue and neighbourhoods of Donostia.
 - **Importer:** TypeScript, cheerio and zod. A Python helper (curl_cffi) and an optional headless Chromium are other ways to fetch a page.
+- **MCP server:** the official TypeScript SDK (`@modelcontextprotocol/server`), in a Next.js route.
 - **Map:** Leaflet and Leaflet.markercluster, with OpenStreetMap tiles.
 - **Notifications:** Web Push (VAPID) with a service worker. The site is an installable web app.
 - **Analytics:** a Rybbit instance, on the production domain only.
