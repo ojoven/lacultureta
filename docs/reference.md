@@ -166,6 +166,31 @@ curl -s https://lacultureta.com/mcp -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
+### MCP statistics and the `intent` argument
+
+Each tool call sends one Rybbit custom event, `mcp_tool_called`, from the server (`web/src/lib/mcp-analytics.ts`). The event goes to the same Rybbit site as the website, with the path `/mcp/<tool>`, so the MCP calls appear in the Pages report. Its properties are:
+
+- `tool`, `client` (the app's own name, such as `claude-ai`, or the first word of its user agent for 2025 clients), `protocol`, `language`, `status` (`ok`, `no_results`, `not_found` or `invalid`) and `results`.
+- For `search_events`: `period` (or `custom` with `date_from` and `date_to`), `category`, `family`, `free`, `venue`, `neighbourhood`, `page` and `query_used`. The search words (`query`) are sent only when the search finds nothing: they show what the agenda is missing.
+- For `get_event`: `event_id`, `category` and `organizer`.
+- `intent`: an optional argument of every tool, like the `context` argument of PostHog's MCP server. The assistant can describe the person's goal in one sentence, without personal data. It does not change the results.
+
+Free text (`intent`, `query` and `venue`) loses email addresses, links, IP addresses, ID numbers and long numbers, and is shortened, before it is sent. No IP address is sent. Rybbit counts each assistant app as one visitor (`anonymous_id` is `mcp:<client>`), and its locations are those of our server. A slow or failed send never delays or changes a tool result.
+
+The events need a Rybbit API key with the `ingest:write` scope, so that Rybbit trusts the server's user agent. Without the key, the server sends nothing: this keeps development and tests out of the production reports. Create the key in Rybbit, under Settings, Organization, API keys. Then, on the server:
+
+```sh
+sudo install -m 600 /dev/null /etc/lacultureta/analytics.env
+sudoedit /etc/lacultureta/analytics.env    # one line: RYBBIT_INGEST_KEY=<the key>
+sudo systemctl restart lacultureta
+```
+
+`RYBBIT_HOST` and `RYBBIT_SITE_ID` override the defaults. `MCP_ASK_INTENT=0` removes `intent` from the tool schemas, for example during a directory review. Rybbit 2.9 drops most server user agents as bots, even with a key, so the events use `Mozilla/5.0 (compatible; La Cultureta MCP)`.
+
+### Privacy page
+
+The privacy policy is at `/es/privacidad`, `/eu/privacidad` and `/privacy` (English, for connector directories and for people who use the MCP server). The text is in `web/src/lib/privacy.ts`. The three languages must have the same sections, paragraphs, lists, links and code; `web/tests/privacy.test.ts` checks this, and also that the page names every key the website keeps in the browser. When the website, the notifications or the MCP server collect something new, update the policy and its date. The footer, the profile panel, the notification panel, the sitemap and `llms.txt` link to it.
+
 ## Usage analytics
 
 The production site loads `https://analytics.mtorr.es/api/script.js?siteId=339fd640cc48` with Next.js Script after hydration. Tracking is enabled only on `lacultureta.com` and `www.lacultureta.com`, so local previews and tests do not populate the production reports. The Rybbit dashboard controls automatic pageviews, SPA navigation and outbound tracking. The app avoids replacing an unchanged URL when paginating cards.

@@ -9,6 +9,6 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = {width:'device-width',initialScale:1,themeColor:'#f8f9f6'};
 export default async function RootLayout({children}:{children:React.ReactNode}) {
-  const language=(await headers()).get('x-cultureta-language')==='eu'?'eu':'es';
-  return <html lang={language} data-scroll-behavior="smooth"><body><link rel="describedby" type="text/markdown" href="/llms.txt"/><a className="skip-link" href="#main">{language==='eu'?'Joan edukira':'Ir al contenido'}</a>{children}<Analytics/></body></html>;
+  const header=(await headers()).get('x-cultureta-language'),language=header==='eu'||header==='en'?header:'es';
+  return <html lang={language} data-scroll-behavior="smooth"><body><link rel="describedby" type="text/markdown" href="/llms.txt"/><a className="skip-link" href="#main">{language==='eu'?'Joan edukira':language==='en'?'Skip to content':'Ir al contenido'}</a>{children}<Analytics/></body></html>;
 }

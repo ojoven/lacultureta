@@ -19,6 +19,9 @@
 .profile-option strong { display: block; font-size: 16px; margin-bottom: 4px; }
 .profile-option small { display: block; color: #65715f; line-height: 1.4; font-size: 13px; }
 .preference-about { display: block; margin: 19px auto 0; min-height: 40px; }
+.preference-links { display: flex; justify-content: center; align-items: center; gap: 22px; margin-top: 19px; }
+.preference-links .text-button { display: inline-flex; align-items: center; margin: 0; min-height: 40px; padding: 0 4px; line-height: 1.2; }
+.notification-privacy a { text-decoration: underline; text-underline-offset: 3px; }
 .notification-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; margin-bottom: 18px; color: #5f6a54; }
 .notification-profile > span { display: inline-flex; align-items: center; gap: 3px; background: #e7efce; color: #3e592d; border-radius: 20px; padding: 4px 8px; margin-left: auto; font-size: 12px; }
 .notification-choices { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 15px; background: white; padding: 2px 14px; }

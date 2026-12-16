@@ -14,6 +14,8 @@ Environment=DATABASE_PATH=/var/lib/lacultureta/lacultureta.sqlite
 EnvironmentFile=-/etc/lacultureta/push.env
 EnvironmentFile=-/etc/lacultureta/map.env
 EnvironmentFile=-/etc/lacultureta/status.env
+# RYBBIT_INGEST_KEY: statistics of MCP tool calls. Without it, the MCP server sends no statistics.
+EnvironmentFile=-/etc/lacultureta/analytics.env
 ExecStart=/opt/lacultureta/runtime/bin/node /opt/lacultureta/current/server.js
 Restart=on-failure
 RestartSec=5

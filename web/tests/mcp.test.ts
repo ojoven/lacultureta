@@ -1,4 +1,4 @@
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,7 @@ import { listEvents, querySchema } from '../src/lib/events';
 import { madridToday, addDays } from '../src/lib/dates';
 import { neighbourhoodIds } from '../src/lib/neighbourhoods';
 import { readableAddress } from '../src/lib/mcp';
+import { cleanText, clientName, rybbitPayload } from '../src/lib/mcp-analytics';
 import { POST } from '../src/app/mcp/route';
 import { categories, type ImportedEvent } from '../src/lib/types';
 
@@ -37,7 +38,7 @@ async function rpc(method: string, params: Record<string, unknown> = {}, modern 
   const response = await POST(new Request('https://lacultureta.com/mcp', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Origin: 'https://client.example',
-      ...(modern ? { 'MCP-Protocol-Version': version, 'Mcp-Method': method, ...(params.name ? { 'Mcp-Name': String(params.name) } : {}) } : { 'MCP-Protocol-Version': '2025-06-18' }) },
+      ...(modern ? { 'MCP-Protocol-Version': version, 'Mcp-Method': method, ...(params.name ? { 'Mcp-Name': String(params.name) } : {}) } : { 'MCP-Protocol-Version': '2025-06-18', 'User-Agent': 'Claude-User' }) },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: modern ? { ...params, _meta: {
       'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientCapabilities': {}, 'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' } } } : params }),
   }));
@@ -138,4 +139,87 @@ test('llms.txt describes the real endpoint, tools and filters', async () => {
   const names = [...(await rpc('tools/list')).result.tools.map((tool: { name: string }) => tool.name), ...categories.filter(id => id !== 'all'), ...neighbourhoodIds];
   for (const name of names) assert.ok(file.includes('`' + name + '`'), name);
   for (const [, search] of file.matchAll(/\]\(api\/events\?([^)]+)\)/g)) assert.ok(querySchema.safeParse(Object.fromEntries(new URLSearchParams(search))).success, search);
+});
+
+test('every tool has an optional intent field, and MCP_ASK_INTENT=0 removes it', async () => {
+  for (const tool of (await rpc('tools/list')).result.tools) {
+    assert.equal(tool.inputSchema.properties.intent.type, 'string'); assert.ok(!(tool.inputSchema.required ?? []).includes('intent'));
+  }
+  assert.deepEqual(await found({ intent: 'Looking for a concert tonight' }), ['kk-9901', 'kk-9902', 'kk-9903']);
+  process.env.MCP_ASK_INTENT = '0';
+  try { for (const tool of (await rpc('tools/list')).result.tools) assert.equal(tool.inputSchema.properties.intent, undefined); }
+  finally { delete process.env.MCP_ASK_INTENT; }
+});
+test('without RYBBIT_INGEST_KEY, tool calls send nothing', async () => {
+  const sent = mock.method(globalThis, 'fetch', async () => new Response('{}'));
+  try { await call('search_events', { intent: 'Looking for jazz' }); await call('list_venues'); assert.equal(sent.mock.callCount(), 0); }
+  finally { sent.mock.restore(); }
+});
+test('each tool call sends one anonymous Rybbit event, and words only for searches without results', async () => {
+  process.env.RYBBIT_INGEST_KEY = 'test-key';
+  const sent = mock.method(globalThis, 'fetch', async () => new Response('{"success":true}'));
+  try {
+    await call('search_events', { family: true, query: 'teatro', intent: 'A family plan; write to ana@example.com or call +34 600 123 456' });
+    await call('search_events', { query: 'tango argentino', venue: 'Kursaal', page: 2 }, true);
+    await call('search_events', { date_from: '2099-02-02', date_to: '2099-02-01' });
+    await call('get_event', { id: 'kk-9902', language: 'eu' });
+    await call('get_event', { id: 'kk-1' });
+    await call('list_venues');
+    const events = sent.mock.calls.map(item => {
+      const [url, init] = item.arguments as [string, RequestInit];
+      const body = JSON.parse(String(init.body));
+      return { url, headers: init.headers as Record<string, string>, body, properties: JSON.parse(body.properties) };
+    });
+    assert.equal(events.length, 6);
+    for (const event of events) {
+      assert.equal(event.url, 'https://analytics.mtorr.es/api/track'); assert.equal(event.headers.Authorization, 'Bearer test-key');
+      // The fields that Rybbit 2.9 accepts for a custom event: it refuses any other field.
+      const allowed = ['type', 'site_id', 'event_name', 'hostname', 'pathname', 'page_title', 'language', 'user_agent', 'anonymous_id', 'properties'];
+      assert.deepEqual(Object.keys(event.body).filter(key => !allowed.includes(key)), []);
+      assert.equal(event.body.type, 'custom_event'); assert.equal(event.body.event_name, 'mcp_tool_called'); assert.ok(event.body.properties.length <= 2048);
+      assert.ok(!('ip_address' in event.body));
+    }
+    assert.deepEqual(events[0].properties, { tool: 'search_events', client: 'Claude-User', protocol: '2025-06-18', language: 'es', status: 'ok', results: 1,
+      period: 'all', family: true, query_used: true, intent: 'A family plan; write to [email] or call [number]' });
+    assert.deepEqual(events[1].properties, { tool: 'search_events', client: 'test', protocol: '2026-07-28', language: 'es', status: 'no_results', results: 0,
+      period: 'all', venue: 'Kursaal', query_used: true, page: 2, query: 'tango argentino' });
+    assert.equal(events[1].body.anonymous_id, 'mcp:test'); assert.equal(events[1].body.pathname, '/mcp/search_events');
+    assert.equal(events[2].properties.status, 'invalid');
+    assert.deepEqual(events[3].properties, { tool: 'get_event', client: 'Claude-User', protocol: '2025-06-18', language: 'eu', status: 'ok', results: 1,
+      event_id: 'kk-9902', category: 'cinema', organizer: 'tabakalera' });
+    assert.equal(events[4].properties.status, 'not_found');
+    assert.deepEqual([events[5].properties.tool, events[5].properties.results], ['list_venues', 3]);
+  } finally { sent.mock.restore(); delete process.env.RYBBIT_INGEST_KEY; }
+});
+test('a failed or slow analytics send does not change the tool result', async () => {
+  process.env.RYBBIT_INGEST_KEY = 'test-key';
+  const sent = mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
+  const logged = mock.method(console, 'error', () => {});
+  try {
+    const result = await call('list_venues');
+    assert.equal(result.isError, undefined); assert.equal(result.structuredContent.venues.length, 3);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(String(logged.mock.calls[0]?.arguments[0]), /did not answer \(offline\)/);
+  } finally { sent.mock.restore(); logged.mock.restore(); delete process.env.RYBBIT_INGEST_KEY; }
+});
+test('free text loses contact details and long numbers, and keeps dates', () => {
+  assert.equal(cleanText('  Plans for\n2026-12-24 at 19:30  ', 300), 'Plans for 2026-12-24 at 19:30');
+  assert.equal(cleanText('Mail ana.b+x@mail.example.eu, see https://x.example/a?b=1 or www.x.example', 300), 'Mail [email], see [link] or [link]');
+  assert.equal(cleanText('Call 943 48 11 00 or 600123456, card 4111 1111 1111 1111', 300), 'Call [number] or [number], card [number]');
+  assert.equal(cleanText('DNI 12345678Z, NIE X1234567L, from 192.168.1.20', 300), 'DNI [id], NIE [id], from [ip]');
+  assert.equal(cleanText('a'.repeat(400), 300)?.length, 300); assert.equal(cleanText('   ', 300), undefined); assert.equal(cleanText(42, 300), undefined);
+});
+test('client names come from the request, or from the first word of the user agent', () => {
+  assert.equal(clientName('claude-ai', 'python-httpx/0.27'), 'claude-ai');
+  assert.equal(clientName(undefined, 'openai-mcp/1.0.0'), 'openai-mcp');
+  assert.equal(clientName('', 'Mozilla/5.0 (X11; Linux x86_64)'), 'Mozilla');
+  assert.equal(clientName('<script>alert(1)</script>'), 'scriptalert(1)script');
+  assert.equal(clientName(undefined, null), 'unknown');
+});
+test('event properties stay within the Rybbit limit', () => {
+  const call = { tool: 'search_events', client: 'x', protocol: '2026-07-28', language: 'es' as const, status: 'ok' as const, intent: 'é'.repeat(300),
+    details: Object.fromEntries(Array.from({ length: 30 }, (_, n) => [`filter_${n}`, 'v'.repeat(200)])) };
+  const properties = JSON.parse(rybbitPayload(call).properties);
+  assert.deepEqual(Object.keys(properties), ['tool', 'client', 'protocol', 'language', 'status']);
+  assert.equal(JSON.parse(rybbitPayload({ ...call, details: {} }).properties).intent.length, 300);
 });

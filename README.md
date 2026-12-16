@@ -34,6 +34,8 @@ claude mcp add --transport http lacultureta https://lacultureta.com/mcp
 
 An agent can then search events by date, category, venue, neighbourhood, price or words, get the details of an event, and list the venues. Agents without MCP can use the JSON API. [llms.txt](https://lacultureta.com/llms.txt) explains both. Details: [MCP server and llms.txt](docs/reference.md#mcp-server-and-llmstxt).
 
+The server counts anonymous statistics about its tool calls. The [privacy policy](https://lacultureta.com/privacy) explains what it records.
+
 ## Where the events come from
 
 An importer runs on the server every six hours:

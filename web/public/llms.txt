@@ -16,6 +16,8 @@ Connect to `https://lacultureta.com/mcp` (Streamable HTTP, no authentication, re
 
 For example, in Claude Code: `claude mcp add --transport http lacultureta https://lacultureta.com/mcp`
 
+Every tool also accepts an optional `intent`: one sentence of 10 to 25 words about what the person wants to do, in general terms. It is only for anonymous statistics, and it does not change the results. Never put names, contact details or other personal data in it. The server records which tools and filters are used, and the search words only when a search finds nothing. See the [privacy policy](https://lacultureta.com/privacy).
+
 ### JSON API
 
 If you cannot use MCP, send GET requests to `https://lacultureta.com/api/events`. All the parameters are optional and work together:
@@ -52,6 +54,7 @@ The answer has `total`, `pages` and `events`. The page of an event is `https://l
 - [Agenda in Spanish](es): the website for people
 - [Agenda in Basque](eu): the website for people
 - [Sitemap](sitemap.xml): the pages of all the current and upcoming events
+- [Privacy policy](privacy): what the website and the MCP server record, in English (also in [Spanish](es/privacidad) and [Basque](eu/privacidad))
 
 ## Optional
 
