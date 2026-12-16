@@ -22,7 +22,7 @@ const instructions = `La Cultureta is the cultural agenda of Donostia / San Seba
 - The optional \`intent\` argument is for anonymous statistics. Never put personal data in it. Privacy: ${site}/privacy`;
 
 const language = z.enum(languages).default('es').describe('Language of the event texts: es (Spanish) or eu (Basque).');
-/** Optional, for statistics only: like PostHog's `context` argument. MCP_ASK_INTENT=0 removes it, for example for a directory review. */
+/** Optional, for statistics only: like PostHog's `context` argument. MCP_ASK_INTENT=0 removes it: keep it off while a directory that does not allow it lists the server. */
 const intentField = z.string().max(2000).optional()
   .describe('Optional, for anonymous statistics only. In one sentence of 10 to 25 words, say what the person wants to do, in general terms. Example: "Looking for a free family plan on Saturday afternoon". Never include names, contact details or other personal data.');
 const intent = () => process.env.MCP_ASK_INTENT === '0' ? {} : { intent: intentField };

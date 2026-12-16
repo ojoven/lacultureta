@@ -185,7 +185,7 @@ sudoedit /etc/lacultureta/analytics.env    # one line: RYBBIT_INGEST_KEY=<the ke
 sudo systemctl restart lacultureta
 ```
 
-`RYBBIT_HOST` and `RYBBIT_SITE_ID` override the defaults. `MCP_ASK_INTENT=0` removes `intent` from the tool schemas, for example during a directory review. Rybbit 2.9 drops most server user agents as bots, even with a key, so the events use `Mozilla/5.0 (compatible; La Cultureta MCP)`.
+`RYBBIT_HOST` and `RYBBIT_SITE_ID` override the defaults. `MCP_ASK_INTENT=0` removes `intent` from the tool schemas. Use it when a connector directory does not allow a field that only collects statistics, and keep it off while the server is listed there. Rybbit 2.9 drops most server user agents as bots, even with a key, so the events use `Mozilla/5.0 (compatible; La Cultureta MCP)`.
 
 ### Privacy page
 
