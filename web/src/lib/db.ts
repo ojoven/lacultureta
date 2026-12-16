@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import { isFamilyAudience } from './audience';
+import { containsWords } from './text-search';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { ImportedEvent } from './types';
@@ -12,6 +13,7 @@ export function db() {
   mkdirSync(dirname(path), { recursive: true });
   connection = new Database(path);
   connection.function('family_audience',{deterministic:true},(title:unknown,description:unknown)=>+isFamilyAudience(typeof title==='string'?title:'',typeof description==='string'?description:''));
+  connection.function('contains_words',{deterministic:true},(text:unknown,query:unknown)=>+(typeof text==='string'&&typeof query==='string'&&containsWords(text,query)));
   connection.pragma('journal_mode = WAL');
   connection.pragma('foreign_keys = ON');
   connection.pragma('busy_timeout = 10000');

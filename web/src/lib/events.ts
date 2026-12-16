@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { currentEventId, db } from './db';
-import { categories, type CultureEvent, type EventPage, type Language, type EventMapPage, type MapVenue, type MapEvent } from './types';
+import { categories, type CultureEvent, type EventPage, type Language, type EventMapPage, type MapVenue, type MapEvent, type Venue } from './types';
 import { dateWindow, madridToday, validCalendarDate } from './dates';
 import { familyAudienceSql } from './audience-sql';
 import { mapTiles } from './map-config';
 import { profileIds, profiles } from './profiles';
+import { venueKey } from './venues';
 
 export const querySchema = z.object({
   lang: z.enum(['es', 'eu']).default('es'), q: z.string().trim().max(160).default(''),
@@ -13,6 +14,7 @@ export const querySchema = z.object({
   period: z.enum(['all', 'today', 'tomorrow', 'weekend', 'week','custom']).default('all'),
   from:z.string().max(10).default(''),to:z.string().max(10).default(''),
   neighbourhood:z.string().max(80).default(''),
+  venue: z.string().trim().max(120).default(''),
   place: z.string().max(240).default(''), source: z.enum(['', 'donostia-kultura', 'tabakalera', 'kulturklik']).default(''),
   free: z.enum(['0', '1']).default('0'), page: z.coerce.number().int().min(1).max(10000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(24),
@@ -49,11 +51,16 @@ function eventConditions(query:EventQuery) {
   else if (query.source) { where.push('(e.source = ? OR EXISTS(SELECT 1 FROM event_origins o WHERE o.event_id=e.id AND o.source=? AND o.active=1))'); values.push(query.source,query.source); }
   if(query.neighbourhood){where.push('EXISTS(SELECT 1 FROM event_venues ev JOIN venues v ON v.id=ev.venue_id WHERE ev.event_id=e.id AND v.neighbourhood=?)');values.push(query.neighbourhood);}
   if (query.place) { where.push('t.place = ?'); values.push(query.place); }
+  // Part of a venue name, in either language. The registry also finds events that are listed under a room, such as "Sala 1" at Tabakalera.
+  if (query.venue) {
+    where.push(`(contains_words(t.place,?) OR EXISTS(SELECT 1 FROM event_venues ev WHERE ev.event_id=e.id
+      AND ev.venue_id IN (SELECT venue_id FROM venue_aliases WHERE contains_words(alias,?))))`);
+    values.push(query.venue,venueKey(query.venue));
+  }
   if (query.free === '1') where.push('e.is_free = 1');
   if (query.q) {
-    where.push("(t.title LIKE ? ESCAPE '\\' OR t.place LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\')");
-    const search = '%' + query.q.replace(/[\\%_]/g, '\\$&') + '%';
-    values.push(search, search, search);
+    where.push("contains_words(t.title||' '||t.place||' '||t.description,?)");
+    values.push(query.q);
   }
   if (query.ids !== undefined) {
     const ids = [...new Set(requestedIds(query).map(currentEventId))];
@@ -112,4 +119,24 @@ export function getEvent(id: string, language: Language): CultureEvent | undefin
   const origins=db().prepare("SELECT active,cancelled FROM event_origins WHERE event_id=? AND source<>'kulturklik'").all(id) as {active:number;cancelled:number}[];
   const status=origins.some(origin=>origin.cancelled)?'cancelled':origins.length&&!origins.some(origin=>origin.active)?'withdrawn':undefined;
   return {...event,isFree:!!event.isFree,status};
+}
+const venueColumns=`CASE WHEN ?='eu' THEN v.name_eu ELSE v.name_es END AS name,CASE WHEN ?='eu' THEN v.address_eu ELSE v.address_es END AS address,
+  v.neighbourhood,v.latitude,v.longitude`;
+/** The registered venue of each event, by event ID. An event without a known venue has no entry. */
+export function eventVenues(ids:string[],language:Language):Map<string,Venue> {
+  const rows=db().prepare(`SELECT ev.event_id AS eventId,${venueColumns} FROM event_venues ev JOIN venues v ON v.id=ev.venue_id
+    WHERE v.status<>'unresolved' AND ev.event_id IN (${ids.map(()=>'?').join(',')})`).all(language,language,...ids) as (Venue&{eventId:string})[];
+  return new Map(rows.map(({eventId,...venue})=>[eventId,venue]));
+}
+/** Places with upcoming events, including those without a known address. The busiest come first. */
+export function listVenues(language:Language):(Venue&{events:number})[] {
+  const {clause,values}=eventConditions(querySchema.parse({lang:language}));
+  return db().prepare(`SELECT ${venueColumns},COUNT(*) AS events FROM events e JOIN event_translations t ON t.event_id=e.id
+    JOIN event_venues ev ON ev.event_id=e.id JOIN venues v ON v.id=ev.venue_id WHERE ${clause}
+    GROUP BY v.id ORDER BY events DESC,name`).all(language,language,...values) as (Venue&{events:number})[];
+}
+/** The first and last day that a query covers. It starts today at the earliest, unless the whole range is in the past. An open end is null. */
+export function queryDates(query:EventQuery):{from:string;to:string|null} {
+  const today=madridToday(),[from,to]=dateWindow(query.period,today,{from:query.from,to:query.to});
+  return {from:from<today&&(!to||to>=today)?today:from,to};
 }

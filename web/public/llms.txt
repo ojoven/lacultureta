@@ -1,0 +1,63 @@
+# La Cultureta
+
+> La Cultureta is the cultural agenda of Donostia / San Sebastián (Basque Country, Spain). Agents can use it to find upcoming concerts, cinema, theatre, dance, exhibitions, talks, workshops and family plans in the city. It is free and public, and it needs no account or key.
+
+Base URL: https://lacultureta.com/
+
+Use La Cultureta when a person asks what to do in Donostia / San Sebastián, what is on at a venue such as Tabakalera, Kursaal or Teatro Victoria Eugenia, or which cultural events there are on a date.
+
+### MCP server (recommended)
+
+Connect to `https://lacultureta.com/mcp` (Streamable HTTP, no authentication, read-only). It has three tools:
+
+- `search_events`: find events by date, category, venue, neighbourhood, price, family plans or words.
+- `get_event`: all the details of one event, with the address, the official page, the ticket link and a calendar file.
+- `list_venues`: the places that have upcoming events.
+
+For example, in Claude Code: `claude mcp add --transport http lacultureta https://lacultureta.com/mcp`
+
+### JSON API
+
+If you cannot use MCP, send GET requests to `https://lacultureta.com/api/events`. All the parameters are optional and work together:
+
+- `lang`: `es` (Spanish, the default) or `eu` (Basque).
+- `period`: `today`, `tomorrow`, `weekend` (Friday to Sunday), `week` (the next seven days) or `custom`. With `custom`, add `from` and `to` as `YYYY-MM-DD`. Both days are included.
+- `category`: `music`, `cinema`, `theatre` (with dance), `art`, `literature`, `talks`, `workshops` or `other`.
+- `profile=family`: only plans for children and families.
+- `free=1`: only free events.
+- `venue`: part of a venue name, such as `Kursaal` or `San Telmo`.
+- `neighbourhood`: `ERDIALDEA` (the centre and the Old Town), `GROS`, `EGIA`, `AIETE`, `ANTIGUA`, `IBAETA`, `INTXAURRONDO`, `ALTZA`, `AMARABERRI`, `LOIOLA`, `MARTUTENE`, `AÑORGA`, `ATEGORRIETA - ULIA` or `MIRAMON - ZORROAGA`.
+- `q`: words that must all appear in the title, place or description.
+- `limit` (1 to 100, 24 by default) and `page`.
+
+The answer has `total`, `pages` and `events`. The page of an event is `https://lacultureta.com/es/eventos/{id}`, or `/eu/eventos/{id}` in Basque.
+
+### How to use the data
+
+- The agenda has upcoming and current events only. It is updated every six hours from the organisers' agendas.
+- Dates and times are local (Europe/Madrid). Event texts are in Spanish and Basque, not in English.
+- Give people the link to the event page. Programmes change, so tell them to check the organiser's official page before they go.
+- An empty price or time means that the organiser did not publish it. It does not mean that the event is free.
+
+## Event data
+
+- [Events today](api/events?period=today): JSON, in Spanish
+- [Events this weekend](api/events?period=weekend): JSON, in Spanish
+- [Family plans this weekend](api/events?period=weekend&profile=family): JSON, in Spanish
+- [Free events in the next seven days](api/events?period=week&free=1): JSON, in Spanish
+- [Events this weekend, in Basque](api/events?period=weekend&lang=eu): JSON
+
+## Website
+
+- [Agenda in Spanish](es): the website for people
+- [Agenda in Basque](eu): the website for people
+- [Sitemap](sitemap.xml): the pages of all the current and upcoming events
+
+## Optional
+
+Sources and licences. The events belong to their organisers.
+
+- [Donostia Kultura](https://www.donostiakultura.eus/es/agenda): event source
+- [Tabakalera](https://www.tabakalera.eus/es/agenda-cultural-san-sebastian/): event source
+- [Kulturklik / Open Data Euskadi](https://opendata.euskadi.eus/api-culture/?api=culture_events): event source, for other organisers
+- [Venues](https://www.donostia.eus/datosabiertos/catalogo/servicios-cultura): addresses and coordinates, © Ayuntamiento de Donostia / San Sebastián, CC BY-SA 3.0

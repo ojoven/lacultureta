@@ -22,6 +22,7 @@ export interface EventPage {
 }
 
 export type MapEvent=Pick<CultureEvent,'id'|'source'|'category'|'title'|'startDate'|'endDate'|'hours'|'image'|'price'|'isFree'>;
+export interface Venue { name: string; address: string | null; neighbourhood: string | null; latitude: number | null; longitude: number | null }
 export interface MapVenue {
   id:string; name:string; address:string; neighbourhood:string|null;
   latitude:number; longitude:number; events:MapEvent[];

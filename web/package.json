@@ -13,6 +13,7 @@
     "notify": "tsx scripts/notify.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.5.0",
     "better-sqlite3": "^12.6.0",
     "cheerio": "^1.1.2",
     "leaflet": "^1.9.4",

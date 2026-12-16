@@ -7,3 +7,4 @@ const labels:Record<string,[string,string]>={
   'MIRAMON - ZORROAGA':['Miramon-Zorroaga','Miramon-Zorroaga'],
 };
 export function neighbourhoodLabel(name:string,language:Language){return labels[name]?.[language==='eu'?1:0]||name;}
+export const neighbourhoodIds=Object.keys(labels);
