@@ -15,7 +15,7 @@ export const querySchema = z.object({
   from:z.string().max(10).default(''),to:z.string().max(10).default(''),
   neighbourhood:z.string().max(80).default(''),
   venue: z.string().trim().max(120).default(''),
-  place: z.string().max(240).default(''), source: z.enum(['', 'donostia-kultura', 'tabakalera', 'kulturklik']).default(''),
+  place: z.string().max(240).default(''), source: z.enum(['', 'donostia-kultura', 'tabakalera', 'kulturklik', 'fever']).default(''),
   free: z.enum(['0', '1']).default('0'), page: z.coerce.number().int().min(1).max(10000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(24),
   ids: z.string().max(4000).optional(),

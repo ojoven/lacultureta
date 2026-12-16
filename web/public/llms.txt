@@ -16,7 +16,7 @@ Connect to `https://lacultureta.com/mcp` (Streamable HTTP, no authentication, re
 
 For example, in Claude Code: `claude mcp add --transport http lacultureta https://lacultureta.com/mcp`
 
-Every tool also accepts an optional `intent`: one sentence of 10 to 25 words about what the person wants to do, in general terms. It is only for anonymous statistics, and it does not change the results. Never put names, contact details or other personal data in it. The server records which tools and filters are used, and the search words only when a search finds nothing. See the [privacy policy](https://lacultureta.com/privacy).
+The server keeps anonymous statistics: which tools and filters are used, and the search words only when a search finds nothing. See the [privacy policy](https://lacultureta.com/privacy).
 
 ### JSON API
 
@@ -63,4 +63,5 @@ Sources and licences. The events belong to their organisers.
 - [Donostia Kultura](https://www.donostiakultura.eus/es/agenda): event source
 - [Tabakalera](https://www.tabakalera.eus/es/agenda-cultural-san-sebastian/): event source
 - [Kulturklik / Open Data Euskadi](https://opendata.euskadi.eus/api-culture/?api=culture_events): event source, for other organisers
+- [Fever](https://feverup.com/es/san-sebastian): event source, for its events in Donostia, such as the Candlelight concerts
 - [Venues](https://www.donostia.eus/datosabiertos/catalogo/servicios-cultura): addresses and coordinates, © Ayuntamiento de Donostia / San Sebastián, CC BY-SA 3.0

@@ -14,7 +14,7 @@ export interface PrivacyPolicy {
 
 export const privacyUpdated = '2026-12-16';
 export const privacyPaths: Record<PrivacyLanguage, string> = { es: '/es/privacidad', eu: '/eu/privacidad', en: '/privacy' };
-const issues = '[github.com/ojoven/lacultureta/issues](https://github.com/ojoven/lacultureta/issues)';
+const email = '[mikeltorresugarte@gmail.com](mailto:mikeltorresugarte@gmail.com)';
 
 const en: PrivacyPolicy = {
   title: 'Privacy',
@@ -30,8 +30,8 @@ const en: PrivacyPolicy = {
       'When an AI assistant uses our MCP server, we count which tools and filters it uses. We do not receive your conversation.',
     ]] },
     { id: 'controller', title: 'Who is responsible', blocks: [
-      'La Cultureta is an independent project made in Donostia. It is responsible for the data that this page describes.',
-      `For any question or request about your data, open an issue at ${issues}. Issues are public, so do not write personal data in them. We will answer and tell you how to continue in private.`,
+      'La Cultureta is an independent project by Mikel Torres Ugarte, made in Donostia. Mikel Torres Ugarte is responsible for the data that this page describes.',
+      `For any question or request about your data, write to ${email}.`,
     ] },
     { id: 'visits', title: 'When you visit the website', blocks: [
       'Like almost every website, our web server records each request: your IP address, the date and time, the address of the page, the description of your browser (user agent) and the page you came from. We use these records to keep the website working and secure.',
@@ -66,13 +66,12 @@ const en: PrivacyPolicy = {
     { id: 'assistants', title: 'AI assistants and the MCP server', blocks: [
       'AI assistants (for example Claude or ChatGPT) can search our agenda with our MCP server at `lacultureta.com/mcp`, or with our JSON API. The request comes from the app or the service of the assistant, not from your browser. We do not receive your conversation, your name or your account.',
       'For each call to a tool of the MCP server, we record anonymous statistics in Rybbit: the tool, the name of the assistant app (for example `claude-ai`), the language, the filters used (dates, category, venue, neighbourhood, free or family plans) and the number of results. For an event, we also record its ID.',
-      'We record whether a search used words, but not the words. We keep the words only when the search found nothing, to learn what is missing from the agenda.',
-      'The assistant can also send an optional sentence about the goal of the search, in general terms (for example "Looking for a free family plan on Saturday"). We ask assistants never to include personal data in it. Before we store the sentence, we also remove email addresses, links, IP addresses, ID numbers and other long numbers.',
+      'We record whether a search used words, but not the words. We keep the words only when the search found nothing, to learn what is missing from the agenda. Before we store them, we remove email addresses, links, IP addresses, ID numbers and other long numbers.',
       'We do not send IP addresses to these statistics. The web server records each request, as described above. For an AI assistant, the IP address is normally the address of the company of the assistant, not yours.',
       'Please do not write personal data in the questions that you ask an assistant about our agenda.',
     ] },
     { id: 'others', title: 'Other services', blocks: [
-      'The images of the events load directly from the websites of the organisers. The map view loads map images from [OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy). Like any website, these services receive your IP address and the description of your browser.',
+      'The images of the events load directly from the websites of the organisers, or of ticket sellers such as Fever. The map view loads map images from [OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy). Like any website, these services receive your IP address and the description of your browser.',
       'The links to the pages and tickets of events take you to other websites, with their own privacy policies. Ticket links include our name (`utm_source=lacultureta`), so that the organiser knows where the visit came from.',
       'Our servers are at OVH, in France. OVH stores the data for us, but does not use it.',
     ] },
@@ -111,8 +110,8 @@ const es: PrivacyPolicy = {
       'Cuando un asistente de IA usa nuestro servidor MCP, contamos qué herramientas y filtros usa. No recibimos tu conversación.',
     ]] },
     { id: 'controller', title: 'Quién es responsable', blocks: [
-      'La Cultureta es un proyecto independiente hecho en Donostia. Es responsable de los datos que describe esta página.',
-      `Para cualquier pregunta o solicitud sobre tus datos, abre una incidencia en ${issues}. Las incidencias son públicas, así que no escribas datos personales en ellas. Te responderemos y te diremos cómo continuar en privado.`,
+      'La Cultureta es un proyecto independiente de Mikel Torres Ugarte, hecho en Donostia. Mikel Torres Ugarte es responsable de los datos que describe esta página.',
+      `Para cualquier pregunta o solicitud sobre tus datos, escribe a ${email}.`,
     ] },
     { id: 'visits', title: 'Cuando visitas la web', blocks: [
       'Como casi todas las webs, nuestro servidor registra cada petición: tu dirección IP, la fecha y la hora, la dirección de la página, la descripción de tu navegador (user agent) y la página de la que vienes. Usamos estos registros para que la web funcione y sea segura.',
@@ -147,13 +146,12 @@ const es: PrivacyPolicy = {
     { id: 'assistants', title: 'Asistentes de IA y servidor MCP', blocks: [
       'Los asistentes de IA (por ejemplo, Claude o ChatGPT) pueden buscar en nuestra agenda con nuestro servidor MCP en `lacultureta.com/mcp`, o con nuestra API JSON. La petición viene de la aplicación o del servicio del asistente, no de tu navegador. No recibimos tu conversación, tu nombre ni tu cuenta.',
       'Por cada llamada a una herramienta del servidor MCP, guardamos estadísticas anónimas en Rybbit: la herramienta, el nombre de la aplicación del asistente (por ejemplo, `claude-ai`), el idioma, los filtros usados (fechas, categoría, lugar, barrio, planes gratis o en familia) y el número de resultados. En el caso de un evento, también su identificador.',
-      'Guardamos si una búsqueda ha usado palabras, pero no las palabras. Solo guardamos las palabras cuando la búsqueda no encuentra nada, para saber qué falta en la agenda.',
-      'El asistente también puede enviar una frase opcional sobre el objetivo de la búsqueda, en términos generales (por ejemplo, "Busca un plan gratis en familia para el sábado"). Pedimos a los asistentes que nunca incluyan datos personales. Antes de guardar la frase, también quitamos direcciones de correo, enlaces, direcciones IP, números de DNI y otros números largos.',
+      'Guardamos si una búsqueda ha usado palabras, pero no las palabras. Solo guardamos las palabras cuando la búsqueda no encuentra nada, para saber qué falta en la agenda. Antes de guardarlas, quitamos direcciones de correo, enlaces, direcciones IP, números de DNI y otros números largos.',
       'No enviamos direcciones IP a estas estadísticas. El servidor web registra cada petición, como se explica arriba. En el caso de un asistente de IA, la dirección IP suele ser la de la empresa del asistente, no la tuya.',
       'Por favor, no escribas datos personales en las preguntas que hagas a un asistente sobre nuestra agenda.',
     ] },
     { id: 'others', title: 'Otros servicios', blocks: [
-      'Las imágenes de los eventos se cargan directamente desde las webs de los organizadores. La vista de mapa carga las imágenes del mapa desde [OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy). Como cualquier web, estos servicios reciben tu dirección IP y la descripción de tu navegador.',
+      'Las imágenes de los eventos se cargan directamente desde las webs de los organizadores o de vendedores de entradas como Fever. La vista de mapa carga las imágenes del mapa desde [OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy). Como cualquier web, estos servicios reciben tu dirección IP y la descripción de tu navegador.',
       'Los enlaces a las páginas y entradas de los eventos te llevan a otras webs, con sus propias políticas de privacidad. Los enlaces de entradas incluyen nuestro nombre (`utm_source=lacultureta`), para que el organizador sepa de dónde viene la visita.',
       'Nuestros servidores están en OVH, en Francia. OVH guarda los datos para nosotros, pero no los usa.',
     ] },
@@ -192,8 +190,8 @@ const eu: PrivacyPolicy = {
       'AA laguntzaile batek gure MCP zerbitzaria erabiltzen duenean, zer tresna eta iragazki erabiltzen dituen zenbatzen dugu. Ez dugu zure elkarrizketa jasotzen.',
     ]] },
     { id: 'controller', title: 'Nor da arduraduna', blocks: [
-      'La Cultureta Donostian egindako proiektu independente bat da. Orri honetan azaltzen diren datuen arduraduna da.',
-      `Zure datuei buruzko edozein galdera edo eskaerarako, ireki gai bat hemen: ${issues}. Gaiak publikoak dira; beraz, ez idatzi datu pertsonalik. Erantzun egingo dizugu, eta pribatuan nola jarraitu esango dizugu.`,
+      'La Cultureta Mikel Torres Ugarteren proiektu independente bat da, Donostian egina. Mikel Torres Ugarte da orri honetan azaltzen diren datuen arduraduna.',
+      `Zure datuei buruzko edozein galdera edo eskaerarako, idatzi helbide honetara: ${email}.`,
     ] },
     { id: 'visits', title: 'Webgunea bisitatzen duzunean', blocks: [
       'Ia webgune guztietan bezala, gure zerbitzariak eskaera bakoitza erregistratzen du: zure IP helbidea, data eta ordua, orriaren helbidea, zure arakatzailearen deskribapena (user agent) eta zein orritatik zatozen. Erregistro hauek webgunea ondo eta seguru ibiltzeko erabiltzen ditugu.',
@@ -228,13 +226,12 @@ const eu: PrivacyPolicy = {
     { id: 'assistants', title: 'AA laguntzaileak eta MCP zerbitzaria', blocks: [
       'AA laguntzaileek (adibidez, Claudek edo ChatGPTk) gure agendan bila dezakete gure MCP zerbitzariarekin (`lacultureta.com/mcp`) edo gure JSON APIarekin. Eskaera laguntzailearen aplikaziotik edo zerbitzutik dator, ez zure arakatzailetik. Ez dugu jasotzen zure elkarrizketa, zure izena edo zure kontua.',
       'MCP zerbitzariaren tresna bati egindako dei bakoitzeko, estatistika anonimoak gordetzen ditugu Rybbiten: tresna, laguntzailearen aplikazioaren izena (adibidez, `claude-ai`), hizkuntza, erabilitako iragazkiak (datak, kategoria, lekua, auzoa, doako planak edo familientzakoak) eta emaitza kopurua. Ekitaldi baten kasuan, haren identifikatzailea ere bai.',
-      'Bilaketa batek hitzak erabili dituen gordetzen dugu, baina ez hitzak. Hitzak bilaketak ezer aurkitzen ez duenean bakarrik gordetzen ditugu, agendan zer falta den jakiteko.',
-      'Laguntzaileak esaldi hautazko bat ere bidal dezake, bilaketaren helburua modu orokorrean azaltzeko (adibidez, "Larunbaterako doako familia-plan baten bila"). Laguntzaileei eskatzen diegu inoiz datu pertsonalik ez sartzeko. Esaldia gorde aurretik, helbide elektronikoak, estekak, IP helbideak, NAN zenbakiak eta beste zenbaki luze batzuk kentzen ditugu.',
+      'Bilaketa batek hitzak erabili dituen gordetzen dugu, baina ez hitzak. Hitzak bilaketak ezer aurkitzen ez duenean bakarrik gordetzen ditugu, agendan zer falta den jakiteko. Gorde aurretik, helbide elektronikoak, estekak, IP helbideak, NAN zenbakiak eta beste zenbaki luze batzuk kentzen ditugu.',
       'Ez dugu IP helbiderik bidaltzen estatistika hauetara. Web zerbitzariak eskaera bakoitza erregistratzen du, goian azaldu bezala. AA laguntzaile baten kasuan, IP helbidea laguntzailearen enpresarena izaten da normalean, ez zurea.',
       'Mesedez, ez idatzi datu pertsonalik gure agendari buruz laguntzaile bati egiten dizkiozun galderetan.',
     ] },
     { id: 'others', title: 'Beste zerbitzu batzuk', blocks: [
-      'Ekitaldien irudiak antolatzaileen webguneetatik kargatzen dira zuzenean. Mapa-ikuspegiak [OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy)-etik kargatzen ditu maparen irudiak. Edozein webgunetan bezala, zerbitzu hauek zure IP helbidea eta arakatzailearen deskribapena jasotzen dituzte.',
+      'Ekitaldien irudiak antolatzaileen webguneetatik edo Fever bezalako sarrera-saltzaileenetatik kargatzen dira zuzenean. Mapa-ikuspegiak [OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy)-etik kargatzen ditu maparen irudiak. Edozein webgunetan bezala, zerbitzu hauek zure IP helbidea eta arakatzailearen deskribapena jasotzen dituzte.',
       'Ekitaldien orrietarako eta sarreretarako estekek beste webgune batzuetara eramaten zaituzte, beren pribatutasun-politikekin. Sarreren estekek gure izena daramate (`utm_source=lacultureta`), antolatzaileak jakin dezan bisita nondik datorren.',
       'Gure zerbitzariak OVHn daude, Frantzian. OVHk datuak guretzat gordetzen ditu, baina ez ditu erabiltzen.',
     ] },

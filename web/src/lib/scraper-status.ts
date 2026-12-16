@@ -2,12 +2,13 @@ import { db } from './db';
 import { madridToday } from './dates';
 import type { SkippedRecord } from './scrapers/skipped';
 
-/** The three importers, in the order scripts/scrape.ts runs them. */
-export const importers = [
+/** The importers, in the order scripts/scrape.ts runs them. An optional importer appears once it has run: it needs credentials. */
+export const importers: readonly { source: string; name: string; url: string; optional?: boolean }[] = [
   { source: 'donostia-kultura', name: 'Donostia Kultura', url: 'https://www.donostiakultura.eus/es/agenda' },
   { source: 'tabakalera', name: 'Tabakalera', url: 'https://www.tabakalera.eus/es/agenda-cultural-san-sebastian/' },
+  { source: 'fever', name: 'Fever', url: 'https://feverup.com/es/san-sebastian', optional: true },
   { source: 'kulturklik', name: 'Kulturklik (other organisers)', url: 'https://opendata.euskadi.eus/api-culture/?api=culture_events' },
-] as const;
+];
 
 /** Same limit as /api/health: older data means that imports have stopped. */
 export const STALE_HOURS = 36;
@@ -60,7 +61,8 @@ export function scraperStatus(now = new Date()): ScraperStatus {
   const success = database.prepare("SELECT id,started_at,finished_at,status,event_count,error,skipped FROM scraper_runs WHERE source=? AND status='success' ORDER BY id DESC LIMIT 1");
   const failures = database.prepare("SELECT COUNT(*) AS count,MIN(started_at) AS since FROM scraper_runs WHERE source=? AND id>? AND status<>'success' AND finished_at IS NOT NULL");
   const supplied = database.prepare('SELECT COUNT(DISTINCT o.event_id) AS count FROM event_origins o JOIN events e ON e.id=o.event_id WHERE o.source=? AND o.active=1 AND e.end_date>=?');
-  const list = importers.map(({ source, name, url }): ImporterStatus => {
+  const hasRuns = database.prepare('SELECT 1 FROM scraper_runs WHERE source=? LIMIT 1');
+  const list = importers.filter(item => !item.optional || hasRuns.get(item.source)).map(({ source, name, url }): ImporterStatus => {
     const runs = (recent.all(source, HISTORY) as RunRow[]).map(row => summary(row, now));
     const lastSuccessRow = success.get(source) as RunRow | undefined, lastSuccess = lastSuccessRow && summary(lastSuccessRow, now);
     const lastRun = runs.find(run => run.status !== 'running');

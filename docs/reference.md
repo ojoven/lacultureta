@@ -69,6 +69,29 @@ Install the Python helper with `python3 -m venv /path/to/venv` and `/path/to/ven
 
 Useful optional settings: `SCRAPER_FETCH_METHOD` (`http`, `chrome-http`, `chromium` selects the first method), `SCRAPER_INTERVAL_MS`, `SCRAPER_MAX_REQUESTS`, `SCRAPER_CACHE_TTL_MS`, `SCRAPER_PYTHON_PATH`, `SCRAPER_CHROME_PATH`. The health endpoint reports the most recent result for each importer under `sources`.
 
+### Fever
+
+Fever sells tickets for, and organises, events such as the Candlelight concerts at the Aquarium. The importer (`web/src/lib/scrapers/fever.ts`) reads them through Fever's official MCP server, `https://data-search.apigw.feverup.com/mcp/` ([developer portal](https://developer.feverup.com/en/)). It needs machine-to-machine credentials. Fever gives them on request: write to data-ai@feverup.com and say what you are building. Then, on the server:
+
+```sh
+sudo install -m 600 -o root -g root /dev/null /etc/lacultureta/fever.env
+sudoedit /etc/lacultureta/fever.env    # FEVER_CLIENT_ID=… and FEVER_CLIENT_SECRET=…, one per line
+sudo systemctl start lacultureta-scrape   # the next import includes Fever
+```
+
+Without the credentials, the import skips Fever, and the status page does not list it. Once Fever has run, the status page shows it like the other importers.
+
+- Fever's own "San Sebastián" city also lists events in Bilbao, Logroño and Pamplona. The importer searches around the centre of Donostia (12 km) and keeps only events whose location names the city.
+- Fever returns at most three sessions of an event for each search, so the importer searches one week at a time, for the next 120 days.
+- An event becomes one event for each day with sessions, as Kulturklik lists them (`fv-<id>-<yyyymmdd>`). An event with sessions on more than six days, such as an exhibition, becomes one event from its first day to its last (`fv-<id>`).
+- Gift cards, tours, exploration games, escape rooms and sport are left out.
+- Fever has no Basque texts: the Basque page shows the Spanish text, unless Kulturklik gives a Basque one.
+- Kulturklik already lists the Candlelight concerts, with the link `https://feverup.com/m/<id>`. Fever's events use the same link, so the merge joins the two records and keeps Kulturklik's Basque text.
+- Events from Fever show a "Fever" label on the card, in the event details, on the event page and on the map (`labelledSources` in `web/src/lib/types.ts`).
+- Fever is a direct source: when Fever stops listing a session (for example, because it is sold out), that day leaves the agenda, even if Kulturklik still lists it.
+
+To earn a commission on the tickets that La Cultureta sells, join the [Fever Affiliate Program](https://business.feverup.com/en/partner-programs/affiliate-program/), then tell data-ai@feverup.com. Fever then adds the affiliate code to the links that its MCP server returns, and the "Entradas" button uses them.
+
 ### Duplicate events
 
 Two sources sometimes list the same event as two records that the import does not match. For example, Tabakalera lists Kutxa Fundazioa concerts at Tabakalera, and Kutxa Fundazioa also publishes them in Kulturklik. After each import, and in the same transaction, the import compares the stored upcoming events and merges duplicates (`web/src/lib/scrapers/dedupe.ts`). Two events are one event only when they have the same start and end dates, no conflicting catalogue venue and no conflicting start time. They also need one of these kinds of evidence:
@@ -173,7 +196,7 @@ Each tool call sends one Rybbit custom event, `mcp_tool_called`, from the server
 - `tool`, `client` (the app's own name, such as `claude-ai`, or the first word of its user agent for 2025 clients), `protocol`, `language`, `status` (`ok`, `no_results`, `not_found` or `invalid`) and `results`.
 - For `search_events`: `period` (or `custom` with `date_from` and `date_to`), `category`, `family`, `free`, `venue`, `neighbourhood`, `page` and `query_used`. The search words (`query`) are sent only when the search finds nothing: they show what the agenda is missing.
 - For `get_event`: `event_id`, `category` and `organizer`.
-- `intent`: an optional argument of every tool, like the `context` argument of PostHog's MCP server. The assistant can describe the person's goal in one sentence, without personal data. It does not change the results.
+- `intent`, only when `MCP_ASK_INTENT=1`: an optional argument of every tool, like the `context` argument of PostHog's MCP server. The assistant can describe the person's goal in one sentence, without personal data. It does not change the results. It is off by default, because connector directories do not allow fields that only collect data (see [Publishing the MCP server](#publishing-the-mcp-server)).
 
 Free text (`intent`, `query` and `venue`) loses email addresses, links, IP addresses, ID numbers and long numbers, and is shortened, before it is sent. No IP address is sent. Rybbit counts each assistant app as one visitor (`anonymous_id` is `mcp:<client>`), and its locations are those of our server. A slow or failed send never delays or changes a tool result.
 
@@ -185,11 +208,32 @@ sudoedit /etc/lacultureta/analytics.env    # one line: RYBBIT_INGEST_KEY=<the ke
 sudo systemctl restart lacultureta
 ```
 
-`RYBBIT_HOST` and `RYBBIT_SITE_ID` override the defaults. `MCP_ASK_INTENT=0` removes `intent` from the tool schemas. Use it when a connector directory does not allow a field that only collects statistics, and keep it off while the server is listed there. Rybbit 2.9 drops most server user agents as bots, even with a key, so the events use `Mozilla/5.0 (compatible; La Cultureta MCP)`.
+`RYBBIT_HOST` and `RYBBIT_SITE_ID` override the defaults. `MCP_ASK_INTENT=1` adds `intent` to the tool schemas and to the server instructions. Keep it off while a directory that does not allow it lists the server; if you turn it on, describe it on the privacy page first. Rybbit 2.9 drops most server user agents as bots, even with a key, so the events use `Mozilla/5.0 (compatible; La Cultureta MCP)`.
 
 ### Privacy page
 
-The privacy policy is at `/es/privacidad`, `/eu/privacidad` and `/privacy` (English, for connector directories and for people who use the MCP server). The text is in `web/src/lib/privacy.ts`. The three languages must have the same sections, paragraphs, lists, links and code; `web/tests/privacy.test.ts` checks this, and also that the page names every key the website keeps in the browser. When the website, the notifications or the MCP server collect something new, update the policy and its date. The footer, the profile panel, the notification panel, the sitemap and `llms.txt` link to it.
+The privacy policy is at `/es/privacidad`, `/eu/privacidad` and `/privacy` (English, for connector directories and for people who use the MCP server). Mikel Torres Ugarte is the controller, and the contact for privacy requests is mikeltorresugarte@gmail.com. The text is in `web/src/lib/privacy.ts`. The three languages must have the same sections, paragraphs, lists, links and code; `web/tests/privacy.test.ts` checks this, and also that the page names every key the website keeps in the browser. When the website, the notifications or the MCP server collect something new, update the policy and its date. The footer, the profile panel, the notification panel, the sitemap and `llms.txt` link to it.
+
+### Publishing the MCP server
+
+Three places list MCP servers. All of them need the server to be public and working, and they link to `https://lacultureta.com/privacy`.
+
+**Official MCP Registry** ([registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io)). Other directories copy their lists from it. The server's record is `server.json`, at the root of the repository, with the name `com.lacultureta/agenda`. The registry checks that we own `lacultureta.com`: `https://lacultureta.com/.well-known/mcp-registry-auth` holds the public half of an Ed25519 key (`web/public/.well-known/mcp-registry-auth`). The private half is not in the repository: it is in `~/.config/lacultureta/mcp-registry/` on the development machine (`key.pem`, and `key.hex` for `mcp-publisher`). If you lose it, make a new pair and replace the public key file.
+
+```sh
+# Install mcp-publisher: https://github.com/modelcontextprotocol/registry/releases (or: brew install mcp-publisher)
+mcp-publisher login http --domain=lacultureta.com --private-key-file="$HOME/.config/lacultureta/mcp-registry/key.hex"
+mcp-publisher publish            # from the repository root; reads server.json
+curl -s 'https://registry.modelcontextprotocol.io/v0.1/servers?search=com.lacultureta'
+```
+
+Each publication needs a new `version` in `server.json`. Publish again only when the record changes (name, description, URL), not when a tool changes.
+
+**Claude Connectors Directory.** Submit at [claude.ai/directory/manage](https://claude.ai/directory/manage), from a paid Claude account. The guide is [Submit a connector to the directory](https://claude.com/docs/connectors/building/submission). Every tool already has a `title` and `readOnlyHint`. The listing needs a documentation URL, the privacy policy URL, a support contact and an icon.
+
+**ChatGPT.** Submit a plugin ZIP at [platform.openai.com/plugins](https://platform.openai.com/plugins), after the organisation's identity is verified. The guide is [Upload and submit your plugin](https://developers.openai.com/apps-sdk/deploy/submission). The ZIP holds `plugin.json` and `mcp.json` (with `auth.type` `"none"`), and the review needs a terms of service URL, a support URL, a demo video, five positive and three negative test prompts, and a domain check: a token at `https://lacultureta.com/.well-known/openai-apps-challenge`.
+
+Keep `MCP_ASK_INTENT` off while a directory lists the server: both directories refuse fields that only collect data.
 
 ## Usage analytics
 

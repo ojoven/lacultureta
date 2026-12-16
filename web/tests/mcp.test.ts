@@ -141,14 +141,17 @@ test('llms.txt describes the real endpoint, tools and filters', async () => {
   for (const [, search] of file.matchAll(/\]\(api\/events\?([^)]+)\)/g)) assert.ok(querySchema.safeParse(Object.fromEntries(new URLSearchParams(search))).success, search);
 });
 
-test('every tool has an optional intent field, and MCP_ASK_INTENT=0 removes it', async () => {
-  for (const tool of (await rpc('tools/list')).result.tools) {
-    assert.equal(tool.inputSchema.properties.intent.type, 'string'); assert.ok(!(tool.inputSchema.required ?? []).includes('intent'));
-  }
-  assert.deepEqual(await found({ intent: 'Looking for a concert tonight' }), ['kk-9901', 'kk-9902', 'kk-9903']);
-  process.env.MCP_ASK_INTENT = '0';
-  try { for (const tool of (await rpc('tools/list')).result.tools) assert.equal(tool.inputSchema.properties.intent, undefined); }
-  finally { delete process.env.MCP_ASK_INTENT; }
+test('the optional intent field exists only with MCP_ASK_INTENT=1', async () => {
+  for (const tool of (await rpc('tools/list')).result.tools) assert.equal(tool.inputSchema.properties.intent, undefined, tool.name);
+  assert.doesNotMatch((await rpc('server/discover', {}, true)).result.instructions, /intent/);
+  process.env.MCP_ASK_INTENT = '1';
+  try {
+    for (const tool of (await rpc('tools/list')).result.tools) {
+      assert.equal(tool.inputSchema.properties.intent.type, 'string'); assert.ok(!(tool.inputSchema.required ?? []).includes('intent'));
+    }
+    assert.match((await rpc('server/discover', {}, true)).result.instructions, /`intent`/);
+    assert.deepEqual(await found({ intent: 'Looking for a concert tonight' }), ['kk-9901', 'kk-9902', 'kk-9903']);
+  } finally { delete process.env.MCP_ASK_INTENT; }
 });
 test('without RYBBIT_INGEST_KEY, tool calls send nothing', async () => {
   const sent = mock.method(globalThis, 'fetch', async () => new Response('{}'));
@@ -156,7 +159,7 @@ test('without RYBBIT_INGEST_KEY, tool calls send nothing', async () => {
   finally { sent.mock.restore(); }
 });
 test('each tool call sends one anonymous Rybbit event, and words only for searches without results', async () => {
-  process.env.RYBBIT_INGEST_KEY = 'test-key';
+  process.env.RYBBIT_INGEST_KEY = 'test-key'; process.env.MCP_ASK_INTENT = '1';
   const sent = mock.method(globalThis, 'fetch', async () => new Response('{"success":true}'));
   try {
     await call('search_events', { family: true, query: 'teatro', intent: 'A family plan; write to ana@example.com or call +34 600 123 456' });
@@ -189,7 +192,7 @@ test('each tool call sends one anonymous Rybbit event, and words only for search
       event_id: 'kk-9902', category: 'cinema', organizer: 'tabakalera' });
     assert.equal(events[4].properties.status, 'not_found');
     assert.deepEqual([events[5].properties.tool, events[5].properties.results], ['list_venues', 3]);
-  } finally { sent.mock.restore(); delete process.env.RYBBIT_INGEST_KEY; }
+  } finally { sent.mock.restore(); delete process.env.RYBBIT_INGEST_KEY; delete process.env.MCP_ASK_INTENT; }
 });
 test('a failed or slow analytics send does not change the tool result', async () => {
   process.env.RYBBIT_INGEST_KEY = 'test-key';

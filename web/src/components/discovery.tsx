@@ -7,9 +7,10 @@ import { Header } from './header';
 import { DateRangeDialog } from './date-range-dialog';
 import { EventWhen } from './event-when';
 import { displayHours } from '@/lib/event-timing';
-import { EventCard, EventImage, WelcomeCard, sourceNames, type CardInteraction } from './event-card';
+import { EventCard, EventImage, SourceLabel, WelcomeCard, type CardInteraction } from './event-card';
+import { sourceNames } from '@/lib/sources';
 import { dictionary, eventDate } from '@/lib/i18n';
-import { categories, EVENT_ID_PATTERN, type CultureEvent, type EventPage, type Language } from '@/lib/types';
+import { categories, EVENT_ID_PATTERN, labelledSources, type CultureEvent, type EventPage, type Language } from '@/lib/types';
 import { neighbourhoodLabel } from '@/lib/neighbourhoods';
 import type { EventQuery } from '@/lib/events';
 import { profileIds, profiles, profileLabel, type ProfileId } from '@/lib/profiles';
@@ -287,7 +288,7 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
     </dialog>
     <dialog ref={modal} className="event-dialog" aria-labelledby="event-title" onClose={() => setDetail(null)} onClick={e => { if (e.target === e.currentTarget) setDetail(null); }}>
       {detail && <><div className="dialog-image"><EventImage event={detail} eager /><button autoFocus className="dialog-close" aria-label={t.close} onClick={() => setDetail(null)}><X /></button><span className="category-tag">{t.categories[detail.category]}</span></div>
-        <div className="detail-content"><p className="eyebrow">{sourceNames[detail.source]}</p><h2 id="event-title">{detail.title}</h2>
+        <div className="detail-content"><p className="eyebrow">{labelledSources.includes(detail.source)?<SourceLabel source={detail.source}/>:sourceNames[detail.source]}</p><h2 id="event-title">{detail.title}</h2>
           <div className="detail-meta"><p><CalendarDays size={19} /><span><EventWhen start={detail.startDate} end={detail.endDate} language={language}/><small>{displayHours(detail.hours) || t.hoursUnknown}</small></span></p><p><MapPin size={19} /><span>{detail.place}<small>Donostia / San Sebastián</small></span></p></div>
           <p className="detail-price">{price(detail)}{detail.eventLanguage && <span>{t.eventLanguage}: {detail.eventLanguage}</span>}</p><p className="event-description">{detail.description}</p>
           <div className="detail-actions"><button className={`primary-button ${saved.includes(detail.id) ? 'saved-button' : ''}`} onClick={() => toggleSave(detail.id)}><Heart size={18} fill={saved.includes(detail.id) ? 'currentColor' : 'none'} />{saved.includes(detail.id) ? t.remove : t.save}</button>{(detail.ticketUrl || detail.url) && <a className="outline-button" href={detail.ticketUrl ? ticketLink(detail.ticketUrl) : detail.url} target="_blank" rel="noreferrer" data-analytics-event={detail.ticketUrl?'ticket_link_clicked':'official_link_clicked'} data-event-id={detail.id} data-category={detail.category} data-organizer={detail.source}>{detail.ticketUrl ? t.tickets : t.official}<ExternalLink size={16} /></a>}</div>

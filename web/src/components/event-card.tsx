@@ -3,13 +3,15 @@
 import { useRef, useState, type CSSProperties, type PointerEventHandler } from 'react';
 import { Asterisk, Music2, Clapperboard, Drama, Palette, BookOpen, MessagesSquare, Hammer, Sparkles, CalendarDays, MapPin, Info, Heart, X } from 'lucide-react';
 import { dictionary } from '@/lib/i18n';
-import type { CultureEvent, Language } from '@/lib/types';
+import { sourceNames } from '@/lib/sources';
+import { labelledSources, type CultureEvent, type Language, type Source } from '@/lib/types';
 import { PaperIllustration } from './paper-illustration';
 import { EventWhen } from './event-when';
 import { cardPose, CARD_EXIT_MS } from '@/lib/card-motion';
 
 export const categoryIcons = { all: Sparkles, music: Music2, cinema: Clapperboard, theatre: Drama, art: Palette, literature: BookOpen, talks: MessagesSquare, workshops: Hammer, other: Asterisk };
-export const sourceNames = { 'donostia-kultura': 'Donostia Kultura', tabakalera: 'Tabakalera', kulturklik: 'Kulturklik' };
+/** A visible label with the name of the source, only for the sources in labelledSources (Fever). */
+export function SourceLabel({source}:{source:Source}) { return labelledSources.includes(source)?<span className="source-label">{sourceNames[source]}</span>:null; }
 
 export function EventImage({ event, className = '', eager = false }: { event: CultureEvent; className?: string; eager?: boolean }) {
   const [failed, setFailed] = useState(false);
@@ -50,10 +52,10 @@ export function EventCard({ event, language, depth, drag, leaving, interaction, 
   >
     <EventImage event={event} eager className="discovery-image" />
     <div className="card-gradient" />
-    <div className="card-topline"><span className="category-tag">{t.categories[event.category]}</span><span className="card-price">{event.isFree ? t.free : event.price || t.priceUnknown}</span></div>
+    <div className="card-topline"><span className="card-tags"><span className="category-tag">{t.categories[event.category]}</span><SourceLabel source={event.source}/></span><span className="card-price">{event.isFree ? t.free : event.price || t.priceUnknown}</span></div>
     {active && Math.abs(drag) > 45 && <span className={`swipe-stamp ${drag > 0 ? 'yes' : 'no'}`}>{drag > 0 ? t.save : t.skip}</span>}
     <div className="card-copy">
-      <span className="card-source">{sourceNames[event.source]}</span>
+      {!labelledSources.includes(event.source)&&<span className="card-source">{sourceNames[event.source]}</span>}
       <h2>{event.title}</h2>
       <div className="card-meta"><span><CalendarDays size={16} /><EventWhen start={event.startDate} end={event.endDate} hours={event.hours} language={language}/></span><span><MapPin size={16} />{event.place}</span></div>
       <span className="card-details card-tap-hint"><Info size={15} />{t.cardHint}</span>

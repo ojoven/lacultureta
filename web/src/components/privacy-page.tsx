@@ -13,14 +13,14 @@ export function privacyMetadata(language: PrivacyLanguage): Metadata {
   return { title: policy.title, description: policy.description, alternates: { canonical: privacyPaths[language], languages: { ...privacyPaths } } };
 }
 
-/** Text with [links](https://…) and `code`. Links that leave the website open in a new tab. */
+/** Text with [links](https://…) and `code`. Links to other websites open in a new tab. */
 function Rich({ text }: { text: string }) {
   const parts: React.ReactNode[] = [];
   let last = 0;
   for (const match of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)|`([^`]+)`/g)) {
     parts.push(text.slice(last, match.index));
     const [, label, href, code] = match, key = match.index;
-    parts.push(code ? <code key={key}>{code}</code> : href.startsWith('/') ? <a key={key} href={href}>{label}</a> : <a key={key} href={href} target="_blank" rel="noreferrer">{label}</a>);
+    parts.push(code ? <code key={key}>{code}</code> : /^(\/|mailto:)/.test(href) ? <a key={key} href={href}>{label}</a> : <a key={key} href={href} target="_blank" rel="noreferrer">{label}</a>);
     last = match.index + match[0].length;
   }
   parts.push(text.slice(last));

@@ -16,7 +16,9 @@ const config: NextConfig = {
       {key:'Access-Control-Allow-Origin',value:'*'},{key:'Access-Control-Allow-Methods',value:'POST, OPTIONS'},
       {key:'Access-Control-Allow-Headers',value:'Content-Type, Accept, Authorization, MCP-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID'},
       {key:'Access-Control-Max-Age',value:'86400'},{key:'Cache-Control',value:'no-store'},
-    ]},{source:'/sw.js',headers:[{key:'Cache-Control',value:'no-cache, no-store, must-revalidate'},{key:'Service-Worker-Allowed',value:'/'}]}];
+    ]},{source:'/sw.js',headers:[{key:'Cache-Control',value:'no-cache, no-store, must-revalidate'},{key:'Service-Worker-Allowed',value:'/'}]},
+      // The public key that proves to the MCP Registry that we own lacultureta.com (see docs/reference.md).
+      {source:'/.well-known/mcp-registry-auth',headers:[{key:'Content-Type',value:'text/plain; charset=utf-8'}]}];
   },
 };
 export default config;

@@ -9,6 +9,7 @@ import type { EventQuery } from '@/lib/events';
 import { dictionary } from '@/lib/i18n';
 import { neighbourhoodLabel } from '@/lib/neighbourhoods';
 import { EventWhen } from './event-when';
+import { SourceLabel } from './event-card';
 import { eventProperties, filterProperties, track } from '@/lib/analytics';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
@@ -124,7 +125,7 @@ export default function EventMap({query,language,saved,onDetails,onCards,onFacet
         {error&&current&&<p className="map-detail-error" role="status">{t.loadError} <button onClick={()=>setReload(n=>n+1)}>{t.retry}</button></p>}
         {detailError&&<p className="map-detail-error" role="alert">{d.error}</p>}
         {venue?<div className="map-event-list">{venue.events.map(event=><button key={event.id} className="map-event-item" disabled={!!opening&&opening!==event.id} aria-busy={opening===event.id} onClick={()=>void open(event)} aria-label={`${t.details}: ${event.title}`}>
-          <span className={`map-event-category ${event.category}`}>{d.categories[event.category]}</span><strong>{event.title}</strong>
+          <span className={`map-event-category ${event.category}`}>{d.categories[event.category]}</span><SourceLabel source={event.source}/><strong>{event.title}</strong>
           <span className="map-event-date"><CalendarDays size={13}/><EventWhen start={event.startDate} end={event.endDate} hours={event.hours} language={language}/></span>
           <span className="map-event-price">{event.isFree?d.free:event.price||d.priceUnknown}{saved.includes(event.id)&&<span><Heart size={12} fill="currentColor"/>{t.saved}</span>}{opening===event.id?<LoaderCircle size={16} className="spinning"/>:<ArrowUpRight size={17}/>}</span>
         </button>)}</div>:<div className="map-venue-list">{current?.venues.map(item=><button key={item.id} className="map-venue-item" onClick={()=>choose(item.id)}><span className="map-venue-pin"><MapPin size={18}/></span><span><strong>{item.name}</strong><small>{item.neighbourhood?neighbourhoodLabel(item.neighbourhood,language):item.address}</small></span><span className="map-venue-count">{item.events.length}</span><ChevronRight size={16}/></button>)}</div>}

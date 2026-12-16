@@ -14,3 +14,10 @@
 /* Long event names must remain readable on narrow screens. */
 .card-copy h2,.detail-content h2,.event-page h1,.grid-card h2,.next-event strong{overflow-wrap:anywhere}.event-dialog{overflow-x:hidden}.event-description{overflow-wrap:anywhere}.category-pill{font-size:14px}.search-input input{font-size:16px}.date-select select,.filter-button{font-size:14px}.card-meta{font-size:14px}.card-details,.skip-button,.save-button{font-size:14px}.detail-meta>p,.detail-meta small,.detail-price>span,.detail-secondary a,.detail-secondary button{font-size:14px}.grid-place,.small-date{font-size:13px}.category-tag,.card-price{font-size:13px}
 @media(max-width:760px){.category-pill{font-size:13px}.card-meta{font-size:13px}.card-copy h2{font-size:30px}.skip-button,.save-button{font-size:13px}.category-tag,.card-price{font-size:12px}.detail-content h2{font-size:27px}.detail-meta small,.detail-price>span{font-size:13px}.undo-button{min-width:44px;min-height:44px}}
+/* Events of a labelled source (Fever) show its name, next to the category. */
+.card-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;min-width:0}
+.source-label{display:inline-flex;align-items:center;background:var(--ink);color:#fff;padding:7px 11px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:.4px;line-height:1.25;text-transform:none}
+.category-tag+.source-label{margin-left:6px}.card-tags>.category-tag+.source-label{margin-left:0}
+.eyebrow>.source-label{font-size:11px;letter-spacing:.4px}
+.map-event-item .source-label{padding:3px 8px;font-size:10px;width:max-content}
+@media(max-width:760px){.source-label{font-size:10px;padding:6px 9px}}

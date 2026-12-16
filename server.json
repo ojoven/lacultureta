@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.lacultureta/agenda",
+  "title": "La Cultureta",
+  "description": "Cultural agenda of Donostia / San Sebastián: concerts, cinema, theatre, exhibitions and more.",
+  "version": "1.0.0",
+  "websiteUrl": "https://lacultureta.com",
+  "repository": {
+    "url": "https://github.com/ojoven/lacultureta",
+    "source": "github",
+    "id": "78037931"
+  },
+  "icons": [
+    {
+      "src": "https://lacultureta.com/branding/icon-v2-192.png",
+      "mimeType": "image/png",
+      "sizes": ["192x192"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://lacultureta.com/mcp"
+    }
+  ]
+}

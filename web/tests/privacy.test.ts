@@ -25,7 +25,7 @@ test('every language has the same links and code', () => {
   for (const policy of Object.values(privacyPolicies)) {
     assert.deepEqual(policy.sections.map(section => texts(section.blocks).flatMap(marks)), reference);
     for (const text of policy.sections.flatMap(section => texts(section.blocks))) {
-      for (const [, href] of text.matchAll(/\]\(([^)]+)\)/g)) assert.match(href, /^(https:\/\/|\/)/, href);
+      for (const [, href] of text.matchAll(/\]\(([^)]+)\)/g)) assert.match(href, /^(https:\/\/|\/|mailto:)/, href);
       assert.doesNotMatch(text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/`[^`]+`/g, ''), /[[\]`]/, text);
     }
   }

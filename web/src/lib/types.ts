@@ -1,9 +1,11 @@
 export const languages = ['es', 'eu'] as const;
 export type Language = typeof languages[number];
-export const EVENT_ID_PATTERN = /^(?:kk-\d{1,30}|dk-[a-f0-9]{24}|tb-\d+-\d+)$/;
+export const EVENT_ID_PATTERN = /^(?:kk-\d{1,30}|dk-[a-f0-9]{24}|tb-\d+-\d+|fv-\d{1,20}(?:-\d{8})?)$/;
 export const categories = ['all', 'music', 'cinema', 'theatre', 'art', 'literature', 'talks', 'workshops', 'other'] as const;
 export type Category = typeof categories[number];
-export type Source = 'donostia-kultura' | 'tabakalera' | 'kulturklik';
+export type Source = 'donostia-kultura' | 'tabakalera' | 'kulturklik' | 'fever';
+/** Sources whose events carry a visible label with the source's name, on cards and event pages. */
+export const labelledSources: readonly Source[] = ['fever'];
 export interface EventTranslation { title: string; description: string; place: string; price: string; hours: string; url: string; ticketUrl: string }
 export interface ImportedEvent {
   id: string; source: Source; externalId: string; category: Category;

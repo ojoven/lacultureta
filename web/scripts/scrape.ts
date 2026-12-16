@@ -1,6 +1,7 @@
 import { db, storedUpcomingEvents } from '../src/lib/db';
 import { fetchEvents } from '../src/lib/scrapers/kulturklik';
 import { fetchDonostiaEvents, fetchTabakaleraEvents, type DirectEvent } from '../src/lib/scrapers/direct';
+import { feverCredentials, fetchFeverEvents } from '../src/lib/scrapers/fever';
 import { mergeImports, type ExistingOrigin } from '../src/lib/scrapers/merge';
 import { SourceFetcher } from '../src/lib/scrapers/http';
 import { madridToday } from '../src/lib/dates';
@@ -19,7 +20,10 @@ async function main() {
   const direct:DirectEvent[]=[];
   let fallback:ImportedEvent[]=[];
   try {
-    for(const [source,fetcher] of [['donostia-kultura',fetchDonostiaEvents],['tabakalera',fetchTabakaleraEvents]] as const) {
+    // Fever needs credentials (see src/lib/scrapers/fever.ts). Without them it is skipped, and the status page does not list it.
+    const fetchers:[string,(client:SourceFetcher,found:SkippedRecord[])=>Promise<DirectEvent[]>][]=[['donostia-kultura',fetchDonostiaEvents],['tabakalera',fetchTabakaleraEvents]];
+    if(feverCredentials())fetchers.push(['fever',(_client,found)=>fetchFeverEvents(found)]);
+    for(const [source,fetcher] of fetchers) {
       if(selected&&selected!==source)continue;
       const runId=dryRun?undefined:database.prepare("INSERT INTO scraper_runs(source,started_at,status) VALUES (?,?,'running')").run(source,started).lastInsertRowid;
       const found:SkippedRecord[]=[];

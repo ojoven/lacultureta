@@ -42,6 +42,7 @@ An importer runs on the server every six hours:
 
 - **Donostia Kultura** and **Tabakalera**: read directly from their public agendas, in Spanish and Basque.
 - **Kulturklik / Open Data Euskadi**: the open data feed of the Basque Government, filtered to Donostia. It fills gaps in the two direct sources and adds other organisers.
+- **Fever**: its events in Donostia, such as the Candlelight concerts, through Fever's official API. It needs credentials from Fever. These events show a "Fever" label.
 
 The importer respects `robots.txt`, waits at least five seconds between two requests to the same site, caches pages and stops when a site asks it to slow down. It merges events that two sources list twice. It skips invalid records without stopping the whole source, and it keeps the previous events when an import fails. Every event links to the original page.
 
@@ -108,6 +109,6 @@ La Cultureta started in January 2017 as a Laravel and jQuery app with swipe card
 
 ## Data and credits
 
-- Events: Donostia Kultura, Tabakalera and [Kulturklik / Open Data Euskadi](https://opendata.euskadi.eus/api-culture/?api=culture_events). The events belong to their organisers, and every event links to its source.
+- Events: Donostia Kultura, Tabakalera, [Fever](https://feverup.com/es/san-sebastian) and [Kulturklik / Open Data Euskadi](https://opendata.euskadi.eus/api-culture/?api=culture_events). The events belong to their organisers, and every event links to its source.
 - Venues: © Donostiako Udala – Ayuntamiento de Donostia / San Sebastián, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). See [venue data](web/src/data/venues/README.md).
 - Map: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
