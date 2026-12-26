@@ -3,7 +3,7 @@
  * notification opens coming in, and ticket clicks going out to organisers.
  */
 
-export const pushKinds = ['changes', 'reminders', 'weekend', 'new'] as const;
+export const pushKinds = ['changes', 'reminders', 'weekend', 'week', 'new'] as const;
 export type PushKind = typeof pushKinds[number];
 
 /** Adds `ref=push&kind=…` to a same-site notification path, so the open can be counted. */

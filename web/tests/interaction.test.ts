@@ -54,3 +54,17 @@ test('swipe decisions survive serialization and time changes, with invalid recor
   assert.deepEqual(readSwipeHistory('{broken'),[]);
   assert.deepEqual(readSwipeHistory(JSON.stringify([{id:'kk-1',endDate:'2020-01-01'}])),[{id:'kk-1',endDate:'2020-01-01'}]);
 });
+
+test('saved plans keep valid IDs only, and saving again removes the plan',async()=>{
+  const {readSavedPlans,togglePlan}=await import('../src/lib/saved-plans');
+  assert.deepEqual(readSavedPlans('["kk-1","bad id",7,"tb-1-2"]'),['kk-1','tb-1-2']);
+  assert.deepEqual(readSavedPlans('{broken'),[]);assert.deepEqual(readSavedPlans(null),[]);
+  assert.deepEqual(togglePlan(['kk-1'],'kk-2'),['kk-2','kk-1']);assert.deepEqual(togglePlan(['kk-2','kk-1'],'kk-2'),['kk-1']);
+});
+test('the phone frame and the small-screen styles use the same desktop condition',async()=>{
+  const {readFileSync}=await import('node:fs'),css=(name:string)=>readFileSync(new URL(`../src/components/${name}.css`,import.meta.url),'utf8');
+  const condition='(min-width: 900px) and (min-height: 600px)';
+  assert.ok(css('phone-stage').includes(`@media${condition}`));
+  for(const name of ['discovery','personalisation'])assert.ok(css(name).includes(`), ${condition} {`),name);
+  for(const name of ['discovery','event-map','papel'])assert.doesNotMatch(css(name),/@media\(min-width: 760px\) \{/,name);
+});

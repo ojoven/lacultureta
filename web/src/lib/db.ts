@@ -86,6 +86,17 @@ export function db() {
       event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, fingerprint TEXT NOT NULL,
       PRIMARY KEY(subscription_id, event_id)
     );
+    -- Until when an alert has already looked for new events.
+    CREATE TABLE IF NOT EXISTS push_alert_checks (
+      subscription_id TEXT NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+      alert_id TEXT NOT NULL, checked_at TEXT NOT NULL, PRIMARY KEY(subscription_id, alert_id)
+    );
+    -- Events that a device was already told about, so that two alerts never announce the same one as new.
+    CREATE TABLE IF NOT EXISTS push_announced (
+      subscription_id TEXT NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+      event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, announced_at TEXT NOT NULL,
+      PRIMARY KEY(subscription_id, event_id)
+    );
     CREATE TABLE IF NOT EXISTS push_provider_cooldowns (host TEXT PRIMARY KEY, until_at TEXT NOT NULL);
   `);
   // JSON list of records that an import left out because their data was invalid.

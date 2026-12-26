@@ -71,7 +71,7 @@ export default function EventMap({query,language,saved,onDetails,onCards,onFacet
   const [selected,setSelected]=useState<string|null>(null),[opening,setOpening]=useState<string|null>(null),[detailError,setDetailError]=useState(false),[reload,setReload]=useState(0);
   const panel=useRef<HTMLDivElement>(null),detailRequest=useRef<AbortController|null>(null),facets=useRef(onFacets),emptyReport=useRef('');
   facets.current=onFacets;
-  const params=useMemo(()=>new URLSearchParams({...Object.fromEntries(Object.entries(query).filter(([key,value])=>!['page','limit','ids'].includes(key)&&value!==undefined).map(([key,value])=>[key,String(value)])),lang:language}).toString(),[query,language]);
+  const params=useMemo(()=>new URLSearchParams({...Object.fromEntries(Object.entries(query).filter(([key,value])=>!['page','limit'].includes(key)&&value!==undefined).map(([key,value])=>[key,String(value)])),lang:language}).toString(),[query,language]);
   const current=snapshot?.key===params?snapshot.page:null;
   useEffect(()=>{
     let active=true,request:AbortController|undefined,lastRequest=0;

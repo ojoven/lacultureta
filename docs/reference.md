@@ -27,6 +27,7 @@ npm run build
 ## What changed
 
 - Server-rendered Next.js pages, typed JSON routes and a responsive React frontend replace Laravel and jQuery in production.
+- On a computer (at least 900 × 600 px), the agenda and the event pages appear inside a phone frame, next to a note that the site is better on a phone and a QR code (`web/src/components/phone-stage.tsx`). The code always leads to lacultureta.com: to the same event from an event page, and to the agenda from the other views. The phone uses the small-screen styles: their media queries include the same condition. The privacy pages stay full width.
 - Event discovery fits one mobile viewport, with a date dropdown, a category dropdown and an additional filters button. The bottom menu opens Discover, Map, Saved plans and Notifications. The profile selector above the cards opens profiles and the project introduction. There is no search field or scrolling event grid.
 - A welcome card explains the project and swipe directions. Actual event cards are mounted and preloaded underneath the active card. Discovery supports gestures, buttons, keyboard arrows and undo. Saved plans also use cards with previous/next controls.
 - Saved events stay in browser storage. Spanish and Basque use the same event IDs. There is no account or cross-device sync.
@@ -136,14 +137,31 @@ The five illustration sheets are in `design/illustrations/`: `a-editorial.png`, 
 
 Notifications use standard Web Push, a push-only service worker and an installable web app manifest. iPhone/iPad users must add the website to the Home Screen and open that app before enabling notifications (iOS/iPadOS 16.4 or later). The browser permission dialog appears only after the user presses Activate. A blocked permission is explained without repeated prompts.
 
-Users can select notification categories within their profile and these notification types:
+Each device has a list of up to ten **alerts**, which the user can add, edit and delete at any time in the Notifications panel. The model is in `web/src/lib/alerts.ts`. An alert says which events it wants:
 
-- New matching events: one daily digest from 18:00, when there are new events since the device's last check. Existing events at subscription time are excluded.
-- Weekend suggestions: Friday from 17:00, if matching events exist.
+- audience: everything, or only events for children (the same evidence as the family profile);
+- categories and venues: none selected means all of them. Several venues or categories mean any of them;
+- days: any day, or only events that are on from Friday to Sunday.
+
+It also says when to send them:
+
+- `instant`: new events, at the first check after an import, outside quiet hours. An event found at night waits until 09:00.
+- `daily`: one digest of the new events, from 18:00.
+- `weekend`: Friday from 17:00, what is on this weekend.
+- `week`: Sunday from 17:00, what is on from Monday to Sunday.
+
+Alerts that are due together share one message. An event is never announced as new twice to the same device, even if several alerts match it (`push_announced`). `push_alert_checks` holds the time up to which each alert has looked for new events. A new alert starts at the moment it is saved, so it does not announce the existing agenda. The editor shows how many current events match (`POST /api/notifications/preview`, which stores nothing). `GET /api/venues` lists the venues to choose from.
+
+Until the user changes something or turns notifications on, the suggested alerts follow the cultural profile: a daily digest and the weekend summary. After that, changing the profile does not change the alerts. Preferences saved before alerts existed are converted when they are read: "new events" becomes a `daily` alert and "weekend ideas" a `weekend` alert, with the same profile and categories.
+
+A message about one event opens its page. The page has a save button, which also tells the server, so that the reminder works. A message about more events opens `/es?ids=…`, a list of exactly those events by day, including the ones that the device already swiped or saved. Events that started before today go last. It does not change the stored profile. Above 80 events, the message opens the agenda instead, because push services accept about 4 KB.
+
+There are also two switches for saved plans:
+
 - Saved-event reminders: the previous evening from 18:00.
 - Saved-event changes: changes of date, time, place, title or explicit cancellation/withdrawal. The baseline is captured at opt-in and when a saved plan is added. Normal expiry after an event's scheduled end does not generate an alert.
 
-Times use `Europe/Madrid`, including daylight-saving changes. The dispatcher checks every 15 minutes. Quiet hours are 21:00–09:00. Provider queue lifetimes are limited to two hours and shortened to expire by 21:00. A device receives at most two notifications per Madrid calendar day, with at least 30 minutes between alerts. Changes take priority, then reminders, weekend suggestions and new-event digests. Importing remains a separate six-hour job, so source changes can only be detected at the next successful import. Provider delivery and device settings can add delays.
+Times use `Europe/Madrid`, including daylight-saving changes. The dispatcher checks every 15 minutes. Quiet hours are 21:00–09:00. Provider queue lifetimes are limited to two hours and shortened to expire by 21:00. A device receives at most two notifications per Madrid calendar day, with at least 30 minutes between alerts. Changes take priority, then reminders, the weekend and week summaries, and new events. News about new events keeps a place free for a reminder or summary that is still due that day. New events that do not fit in the daily limit wait for the next day; they are not lost. Importing remains a separate six-hour job, so source changes can only be detected at the next successful import. Provider delivery and device settings can add delays.
 
 Inactive users see an invitation card after eight event cards in an eligible session. It starts at session three, then requires at least three more sessions and seven days since the last invitation. A session starts after 30 minutes of inactivity. Saving and skipping both count as viewing an event; welcome cards and saved-list navigation do not. "Never ask again", blocked browser permission and active subscriptions suppress invitations. The policy is defined in `web/src/lib/notification-preferences.ts`.
 
@@ -154,6 +172,13 @@ VAPID keys are generated once on deployment in `/etc/lacultureta/push.env` (root
 ```sh
 # Inspect planned sends without delivery or changes to notification state.
 npm --prefix web run notify -- --dry-run
+
+# Test on this computer, with real pushes to your own browser. The keys go to web/.env.development.local.
+npm --prefix web run push:local setup
+npm run dev                              # then activate notifications at http://localhost:3100/es
+npm --prefix web run push:local sample   # every alert now, ignoring hours and limits
+npm --prefix web run push:local new      # mark some plans as just added…
+npm --prefix web run notify              # …and send them by the normal rules (09:00-21:00)
 
 ssh agent 'sudo systemctl status lacultureta-notify.timer --no-pager'
 ssh agent 'sudo journalctl -u lacultureta-notify.service -n 30 --no-pager'
@@ -246,7 +271,7 @@ Custom events use the following groups:
 - Preferences and navigation: `filter_changed`, `filters_opened`, `profile_selected`, `profile_menu_opened`, `navigation_changed`, `language_changed`.
 - Event actions: `ticket_link_clicked`, `official_link_clicked`, `calendar_download_clicked`, `event_shared`. These measure clicks and successful native-share/clipboard actions; they do not claim that a ticket purchase completed.
 - Notifications: `notifications_opened`, `notification_invitation_shown`, `notification_invitation_dismissed`, `notification_enable_requested`, `notification_permission_result`, `notifications_enabled`, `notifications_disabled`, `notification_preferences_saved`, `notification_error`.
-- Push opens: `push_opened`, with `kind=changes`, `reminders`, `weekend` or `new`, and `event_id` for a change alert. Every notification URL carries `?ref=push&kind=…`. The page reads this marker once when it loads, then removes it from the address bar, so a reload or a copied link is not counted again. The kinds are the same values as `push_deliveries.kind`, so opens can be compared with sends.
+- Push opens: `push_opened`, with `kind=changes`, `reminders`, `weekend`, `week` or `new`, and `event_id` for a change alert. Every notification URL carries `?ref=push&kind=…`. The page reads this marker once when it loads, then removes it from the address bar, so a reload or a copied link is not counted again. The kinds are the same values as `push_deliveries.kind`, so opens can be compared with sends.
 - Empty results: `results_empty`, with `view=discover` or `map` and the active filters: `profile`, `category`, `period`, `date_from`/`date_to` for a custom range, `neighbourhood`, `place` (`selected` or `all`, never the venue name) and `free`. `status=no_events` means that nothing matches the filters, so it shows where the supply of events is missing. `status=all_seen` means that the device already swiped or saved every match. On the map, `status=no_locations` means that matches exist but none has an exact location. Each filter combination is reported once; the map's five-minute refresh does not report it again.
 
 Properties are allowlisted: interface language, profile, public event ID, category, organiser, view, interaction method, filter, selected value, status, notification kind, the active filters listed above and aggregate counts. Push endpoints, device tokens, saved-plan inventories and descriptions are excluded. Events wait up to 15 seconds for the asynchronous SDK, with a maximum of 100 queued events. Tracker failures never block navigation or saving a plan. SDK-level privacy settings continue to apply.

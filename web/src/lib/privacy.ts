@@ -12,14 +12,14 @@ export interface PrivacyPolicy {
   sections: { id: string; title: string; blocks: PrivacyBlock[] }[];
 }
 
-export const privacyUpdated = '2026-12-16';
+export const privacyUpdated = '2026-12-26';
 export const privacyPaths: Record<PrivacyLanguage, string> = { es: '/es/privacidad', eu: '/eu/privacidad', en: '/privacy' };
 const email = '[mikeltorresugarte@gmail.com](mailto:mikeltorresugarte@gmail.com)';
 
 const en: PrivacyPolicy = {
   title: 'Privacy',
   description: 'What data La Cultureta collects on the website, in notifications and through its MCP server for AI assistants, and why.',
-  updated: 'Last updated: 16 December 2026',
+  updated: 'Last updated: 26 December 2026',
   intro: 'La Cultureta is a cultural agenda for Donostia / San Sebastián. We want to know as little about you as possible. This page explains what data we collect, why, and for how long.',
   contents: 'Contents',
   sections: [
@@ -59,7 +59,7 @@ const en: PrivacyPolicy = {
     ] },
     { id: 'notifications', title: 'Notifications', blocks: [
       'Notifications are optional. If you turn them on, your browser gives us a subscription: an address at the push service of your browser (Google, Mozilla, Apple or Microsoft, depending on the browser) and the keys to encrypt the messages.',
-      'We store this subscription with your choices: language, profile, categories, types of notification and the IDs of your saved plans. We also store a code that we make from your IP address and a secret key. This code only limits how many subscriptions one connection can create each day. For 90 days, we keep a list of the notifications sent to each subscription, so that we never send the same notification twice.',
+      'We store this subscription with your choices: language, alerts (the kind of plans, categories, venues, days and moment that you choose), types of notification and the IDs of your saved plans. We also store a code that we make from your IP address and a secret key. This code only limits how many subscriptions one connection can create each day. For 90 days, we keep a list of the notifications sent to each subscription and the plans in them, so that we never send the same notification twice.',
       'The push service delivers the message. The content is encrypted, so the push service cannot read it.',
       'When you turn off notifications, we delete the subscription and all its data. When the push service tells us that a subscription is no longer valid, we also delete it.',
     ] },
@@ -99,7 +99,7 @@ const en: PrivacyPolicy = {
 const es: PrivacyPolicy = {
   title: 'Privacidad',
   description: 'Qué datos recoge La Cultureta en la web, en los avisos y en su servidor MCP para asistentes de IA, y para qué.',
-  updated: 'Última actualización: 16 de diciembre de 2026',
+  updated: 'Última actualización: 26 de diciembre de 2026',
   intro: 'La Cultureta es una agenda cultural de Donostia / San Sebastián. Queremos saber de ti lo mínimo posible. Esta página explica qué datos recogemos, para qué y durante cuánto tiempo.',
   contents: 'Contenido',
   sections: [
@@ -139,7 +139,7 @@ const es: PrivacyPolicy = {
     ] },
     { id: 'notifications', title: 'Avisos', blocks: [
       'Los avisos son opcionales. Si los activas, tu navegador nos da una suscripción: una dirección en el servicio de notificaciones de tu navegador (Google, Mozilla, Apple o Microsoft, según el navegador) y las claves para cifrar los mensajes.',
-      'Guardamos esta suscripción con tus opciones: idioma, perfil, categorías, tipos de aviso y los identificadores de tus planes guardados. También guardamos un código que creamos a partir de tu dirección IP y una clave secreta. Este código solo limita cuántas suscripciones puede crear una conexión cada día. Durante 90 días guardamos una lista de los avisos enviados a cada suscripción, para no enviar nunca el mismo aviso dos veces.',
+      'Guardamos esta suscripción con tus opciones: idioma, avisos de planes (el tipo de planes, las categorías, los lugares, los días y el momento que eliges), tipos de aviso y los identificadores de tus planes guardados. También guardamos un código que creamos a partir de tu dirección IP y una clave secreta. Este código solo limita cuántas suscripciones puede crear una conexión cada día. Durante 90 días guardamos una lista de los avisos enviados a cada suscripción y de los planes que incluían, para no enviar nunca el mismo aviso dos veces.',
       'El servicio de notificaciones entrega el mensaje. El contenido está cifrado, así que ese servicio no puede leerlo.',
       'Cuando desactivas los avisos, borramos la suscripción y todos sus datos. Cuando el servicio de notificaciones nos dice que una suscripción ya no es válida, también la borramos.',
     ] },
@@ -179,7 +179,7 @@ const es: PrivacyPolicy = {
 const eu: PrivacyPolicy = {
   title: 'Pribatutasuna',
   description: 'Zer datu biltzen dituen La Culturetak webgunean, abisuetan eta AA laguntzaileentzako MCP zerbitzarian, eta zertarako.',
-  updated: 'Azken eguneratzea: 2026ko abenduaren 16a',
+  updated: 'Azken eguneratzea: 2026ko abenduaren 26a',
   intro: 'La Cultureta Donostiako kultur agenda bat da. Zutaz ahalik eta gutxien jakin nahi dugu. Orri honek azaltzen du zer datu biltzen ditugun, zertarako eta zenbat denboraz.',
   contents: 'Edukia',
   sections: [
@@ -219,7 +219,7 @@ const eu: PrivacyPolicy = {
     ] },
     { id: 'notifications', title: 'Abisuak', blocks: [
       'Abisuak hautazkoak dira. Aktibatzen badituzu, zure arakatzaileak harpidetza bat ematen digu: helbide bat zure arakatzailearen jakinarazpen-zerbitzuan (Google, Mozilla, Apple edo Microsoft, arakatzailearen arabera) eta mezuak zifratzeko gakoak.',
-      'Harpidetza hau zure aukerekin batera gordetzen dugu: hizkuntza, profila, kategoriak, abisu motak eta gordetako planen identifikatzaileak. Zure IP helbidetik eta gako sekretu batetik sortzen dugun kode bat ere gordetzen dugu. Kode honek konexio batek egunean zenbat harpidetza sor ditzakeen mugatzen du, besterik ez. 90 egunez, harpidetza bakoitzari bidalitako abisuen zerrenda gordetzen dugu, abisu bera inoiz bi aldiz ez bidaltzeko.',
+      'Harpidetza hau zure aukerekin batera gordetzen dugu: hizkuntza, planen abisuak (aukeratzen dituzun plan motak, kategoriak, lekuak, egunak eta unea), abisu motak eta gordetako planen identifikatzaileak. Zure IP helbidetik eta gako sekretu batetik sortzen dugun kode bat ere gordetzen dugu. Kode honek konexio batek egunean zenbat harpidetza sor ditzakeen mugatzen du, besterik ez. 90 egunez, harpidetza bakoitzari bidalitako abisuen eta haietako planen zerrenda gordetzen dugu, abisu bera inoiz bi aldiz ez bidaltzeko.',
       'Jakinarazpen-zerbitzuak entregatzen du mezua. Edukia zifratuta dago; beraz, zerbitzu horrek ezin du irakurri.',
       'Abisuak desaktibatzen dituzunean, harpidetza eta haren datu guztiak ezabatzen ditugu. Jakinarazpen-zerbitzuak harpidetza bat jada baliozkoa ez dela esaten digunean, hura ere ezabatzen dugu.',
     ] },

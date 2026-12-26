@@ -13,6 +13,9 @@ import { beginSession, emptyInvitationState, notificationPreferencesSchema, shou
 import { saveSubscription, subscriptionSchema, pushRequestSchema, tokenHash, validPushEndpoint, type PushSubscriber } from '../src/lib/push-store';
 import { planForSubscriber, commitPlan, notificationTtl } from '../src/lib/push-planner';
 import { dispatchNotifications } from '../src/lib/push-dispatcher';
+import { POST as PREVIEW } from '../src/app/api/notifications/preview/route';
+import { alertVenues } from '../src/lib/venues';
+import { isOnWeekend, profileAlerts } from '../src/lib/alerts';
 import { POST, PATCH, DELETE } from '../src/app/api/notifications/route';
 import type { ImportedEvent } from '../src/lib/types';
 
@@ -95,7 +98,7 @@ test('weekend suggestions wait until Friday at 17:00 in Madrid',()=>{
   storeEvents([event('kk-100','Concierto del sábado','music','2026-11-28')]);const sub=subscriber({weekend:true});
   assert.equal(planForSubscriber(sub,new Date('2026-11-27T15:59:00Z')),undefined);
   const plan=planForSubscriber(sub,new Date('2026-11-27T16:00:00Z'))!;
-  assert.equal(plan.kind,'weekend');assert.match(plan.payload.url,/period=weekend/);assert.match(plan.payload.url,/[?&]ref=push&kind=weekend$/);
+  assert.equal(plan.kind,'weekend');assert.equal(plan.payload.url,'/es/eventos/kk-100?ref=push&kind=weekend');
 });
 test('saved-event reminders are bundled the previous evening and sent once',()=>{
   storeEvents([event()]);const sub=subscriber({reminders:true,savedIds:['kk-100']});
@@ -198,4 +201,115 @@ test('family discovery and notification digests use the same evidence across bot
   const sub=subscriber({profile:'family',weekend:true});
   const plan=planForSubscriber(sub,new Date('2026-11-27T16:00:00Z'));
   assert.equal(plan?.kind,'weekend');assert.match(plan!.payload.body,/Un viaje/);assert.doesNotMatch(plan!.payload.body,/Drama/);
+});
+
+const alert=(id:string,timing:string,patch:Record<string,unknown>={})=>({id,timing,...patch});
+const seenAt=(at:string,...ids:string[])=>{for(const id of ids)db().prepare('UPDATE event_first_seen SET first_seen_at=? WHERE event_id=?').run(at,id);};
+const linkedIds=(url:string)=>new URL('https://lacultureta.test'+url).searchParams.get('ids')?.split(',');
+
+test('preferences saved before alerts keep the same profile, categories and kinds of notification',()=>{
+  const old=(patch:Record<string,unknown>)=>notificationPreferencesSchema.parse({language:'es',reminders:true,changes:true,savedIds:[],...patch}).alerts;
+  assert.deepEqual(old({profile:'family',categories:[],newEvents:true,weekend:true}),profileAlerts('family'));
+  assert.deepEqual(old({profile:'family',categories:['theatre'],newEvents:false,weekend:true}),[{id:'weekend',audience:'family',categories:['theatre'],venues:[],days:'any',timing:'weekend'}]);
+  assert.deepEqual(old({profile:'curious',categories:[],newEvents:true,weekend:false})[0].categories,['art','literature','talks','workshops']);
+  assert.deepEqual(old({profile:'all',newEvents:false,weekend:false}),[]);
+  assert.equal(notificationPreferencesSchema.safeParse({profile:'nobody'}).success,false);
+  assert.equal(notificationPreferencesSchema.safeParse({alerts:[alert('a','daily'),alert('a','week')]}).success,false);
+});
+test('an instant alert reports new weekend plans for children soon after the import, and only once',()=>{
+  storeEvents([event('kk-1','Taller infantil antiguo','workshops','2026-11-28')]);
+  const sub=subscriber({alerts:[alert('kids','instant',{audience:'family',days:'weekend'})]});
+  storeEvents([event('kk-2','Taller infantil nuevo','workshops','2026-11-28'),event('kk-3','Teatro infantil','literature','2026-12-05'),
+    event('kk-4','Taller infantil entre semana','workshops','2026-11-25'),event('kk-5','Concierto de jazz','music','2026-11-28')]);
+  seenAt('2026-11-24T12:16:00Z','kk-2','kk-3','kk-4','kk-5');
+  const now=new Date('2026-11-24T12:30:00Z'),plan=planForSubscriber(sub,now)!;
+  assert.equal(plan.kind,'new');assert.equal(plan.payload.title,'Nuevos planes para ti: Infantil · Fin de semana');
+  assert.equal(plan.payload.body,'2 planes nuevos: Taller infantil nuevo (sáb 28 nov) / Teatro infantil (sáb 5 dic)');
+  assert.deepEqual(linkedIds(plan.payload.url),['kk-2','kk-3']);
+  commitPlan(sub.id,plan,now);
+  assert.equal(planForSubscriber(sub,new Date('2026-11-24T14:00:00Z')),undefined);
+});
+test('new plans found at night wait for the morning',()=>{
+  const sub=subscriber({alerts:[alert('all','instant')]});
+  storeEvents([event('kk-1')]);seenAt('2026-11-24T23:16:00Z','kk-1');
+  assert.equal(planForSubscriber(sub,new Date('2026-11-25T07:45:00Z')),undefined);
+  assert.equal(planForSubscriber(sub,new Date('2026-11-25T08:00:00Z'))?.kind,'new');
+});
+test('overlapping alerts share one message and never announce the same event twice',()=>{
+  const sub=subscriber({alerts:[alert('kids','instant',{audience:'family'}),alert('workshops','daily',{categories:['workshops']}),alert('music','instant',{categories:['music']})]});
+  storeEvents([event('kk-1','Taller infantil','workshops'),event('kk-2','Concierto de jazz')]);seenAt('2026-11-24T12:16:00Z','kk-1','kk-2');
+  const noon=new Date('2026-11-24T12:30:00Z'),first=planForSubscriber(sub,noon)!;
+  assert.equal(first.payload.title,'Nuevos planes para ti');assert.deepEqual(first.announced?.sort(),['kk-1','kk-2']);
+  commitPlan(sub.id,first,noon);
+  storeEvents([event('kk-3','Taller de cerámica','workshops')]);seenAt('2026-11-24T16:00:00Z','kk-3');
+  const second=planForSubscriber(sub,new Date('2026-11-24T17:00:00Z'))!;
+  assert.deepEqual(second.announced,['kk-3']);assert.equal(second.key,'new:2026-11-24');
+});
+test('an alert follows a venue, and a new alert does not announce what was already in the agenda',async()=>{
+  const theatre=(id:string,place='Teatro Victoria Eugenia')=>{const item=event(id,'Obra '+id,'theatre');item.translations.es.place=place;item.translations.eu.place=place;return item;};
+  storeEvents([theatre('kk-1')]);
+  const venue=alertVenues(db(),'es').find(item=>item.name==='Teatro Victoria Eugenia')!;assert.ok(venue);
+  const sub=subscriber({alerts:[alert('weekly','week')]});seenAt('2026-11-24T12:30:00Z','kk-1');
+  mock.timers.setTime(Date.parse('2026-11-24T13:00:00Z'));
+  assert.equal((await PATCH(request('PATCH',{alerts:[alert('weekly','instant',{venues:[venue.id]})],reminders:false,changes:false}))).status,200);
+  mock.timers.setTime(Date.parse('2026-11-24T12:00:00Z'));
+  const changed=()=>db().prepare('SELECT * FROM push_subscriptions WHERE id=?').get(sub.id) as PushSubscriber;
+  assert.equal(planForSubscriber(changed(),new Date('2026-11-24T13:15:00Z')),undefined);
+  storeEvents([theatre('kk-2'),theatre('kk-3','Teatro Principal')]);seenAt('2026-11-24T14:00:00Z','kk-2','kk-3');
+  const plan=planForSubscriber(changed(),new Date('2026-11-24T14:15:00Z'))!;
+  assert.deepEqual(plan.announced,['kk-2']);assert.equal(plan.payload.title,'Nuevos planes para ti: Teatro Victoria Eugenia');
+});
+test('a subscription from before alerts continues from its last check after the update',async()=>{
+  const sub=subscriber();
+  db().prepare('DELETE FROM push_alert_checks').run();
+  const old={language:'es',profile:'music',categories:[],newEvents:true,weekend:false,reminders:false,changes:false,savedIds:[]};
+  db().prepare('UPDATE push_subscriptions SET preferences=?').run(JSON.stringify(old));
+  storeEvents([event('kk-1')]);seenAt('2026-11-24T12:20:00Z','kk-1');
+  mock.timers.setTime(Date.parse('2026-11-24T12:40:00Z'));
+  // Opening the website sends the converted alerts.
+  assert.equal((await PATCH(request('PATCH',notificationPreferencesSchema.parse(old)))).status,200);
+  mock.timers.setTime(Date.parse('2026-11-24T12:00:00Z'));
+  const updated=db().prepare('SELECT * FROM push_subscriptions WHERE id=?').get(sub.id) as PushSubscriber;
+  assert.deepEqual(planForSubscriber(updated,new Date('2026-11-24T17:00:00Z'))?.announced,['kk-1']);
+});
+test('the Sunday summary covers Monday to Sunday, without cancelled events',()=>{
+  storeEvents([event('kk-1','Domingo','music','2026-11-29'),event('kk-2','Lunes','music','2026-11-30'),event('kk-3','Domingo siguiente','music','2026-12-06'),
+    event('kk-4','Lunes siguiente','music','2026-12-07'),event('kk-5','Cancelado','music','2026-12-01')]);
+  db().prepare('INSERT INTO event_origins VALUES (?,?,?,?,?,1,1)').run('tabakalera','cancelled','kk-5','https://www.tabakalera.eus/es/c','2026-11-24T12:00:00Z');
+  const sub=subscriber({alerts:[alert('week','week')]});
+  assert.equal(planForSubscriber(sub,new Date('2026-11-29T15:59:00Z')),undefined);
+  const now=new Date('2026-11-29T16:00:00Z'),plan=planForSubscriber(sub,now)!;
+  assert.equal(plan.kind,'week');assert.deepEqual(plan.announced,['kk-2','kk-3']);commitPlan(sub.id,plan,now);
+  assert.equal(planForSubscriber(sub,new Date('2026-11-29T17:00:00Z')),undefined);
+});
+test('new plans leave room for the reminder and the weekend summary of the same day, and are not lost',()=>{
+  storeEvents([event('kk-100','Concierto guardado','music','2026-11-28')]);
+  const sub=subscriber({alerts:[alert('now','instant'),alert('friday','weekend')],reminders:true,savedIds:['kk-100']});
+  storeEvents([event('kk-1','Nuevo','music','2026-12-20')]);seenAt('2026-11-27T05:16:00Z','kk-1');
+  assert.equal(planForSubscriber(sub,new Date('2026-11-27T08:00:00Z')),undefined);
+  for(const [at,kind] of [['2026-11-27T16:00:00Z','weekend'],['2026-11-27T17:00:00Z','reminders']]) {
+    const plan=planForSubscriber(sub,new Date(at))!;assert.equal(plan.kind,kind);commitPlan(sub.id,plan,new Date(at));
+  }
+  assert.deepEqual(planForSubscriber(sub,new Date('2026-11-28T08:00:00Z'))?.announced,['kk-1']);
+});
+test('a very long list opens the agenda, so that the message stays under the limit of the push services',()=>{
+  const sub=subscriber({alerts:[alert('all','instant')]}),ids=(count:number)=>Array.from({length:count},(_,index)=>'dk-'+index.toString(16).padStart(24,'0'));
+  storeEvents(ids(80).map(id=>event(id,'Título largo '.repeat(20))));seenAt('2026-11-24T12:16:00Z',...ids(81));
+  const full=planForSubscriber(sub,new Date('2026-11-24T12:30:00Z'))!;
+  assert.equal(linkedIds(full.payload.url)?.length,80);assert.ok(Buffer.byteLength(JSON.stringify(full.payload))<3500);
+  storeEvents([event(ids(81)[80])]);seenAt('2026-11-24T12:16:00Z',ids(81)[80]);
+  assert.equal(planForSubscriber(sub,new Date('2026-11-24T12:30:00Z'))!.payload.url,'/es?ref=push&kind=new');
+});
+test('the preview counts what an alert finds, and rejects an invalid alert',async()=>{
+  storeEvents([event('kk-1','Taller infantil','workshops','2026-11-28'),event('kk-2')]);
+  const preview=(body:unknown)=>PREVIEW(new Request('https://lacultureta.test/api/notifications/preview',{method:'POST',body:JSON.stringify(body)}));
+  const found=await (await preview({language:'eu',alert:alert('a','instant',{audience:'family'})})).json();
+  assert.equal(found.total,1);assert.equal(found.examples[0].date,'lr 28 aza');
+  assert.equal((await preview({language:'es',alert:alert('a','sometimes')})).status,400);
+});
+test('weekend days follow the weekend filter: Friday to Sunday, from today on',()=>{
+  assert.equal(isOnWeekend('2026-11-26','2026-11-26','2026-11-24'),false);
+  assert.equal(isOnWeekend('2026-11-27','2026-11-27','2026-11-24'),true);
+  assert.equal(isOnWeekend('2026-11-20','2026-11-26','2026-11-23'),false);
+  assert.equal(isOnWeekend('2026-01-01','2026-12-31','2026-11-23'),true);
 });

@@ -10,7 +10,7 @@ export const analyticsEvents = [
   'notification_preferences_saved','notification_error','push_opened','results_empty',
 ] as const;
 export type AnalyticsEvent=typeof analyticsEvents[number];
-const allowedProperties = new Set(['venue_id','language','event_id','category','organizer','profile','previous_profile','view','method','filter','value','status','choice','enabled_types','category_count',
+const allowedProperties = new Set(['venue_id','language','event_id','category','organizer','profile','previous_profile','view','method','filter','value','status','choice','enabled_types','alert_count','category_count',
   'kind','period','date_from','date_to','neighbourhood','place','free']);
 export type AnalyticsProperties=Record<string,string|number|boolean|undefined>;
 declare global { interface Window { rybbit?: { event:(name:string,properties?:Record<string,string|number|boolean>)=>void } } }

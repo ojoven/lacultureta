@@ -13,7 +13,7 @@
 - **Profiles.** Family plans, music, cinema, art and ideas, and theatre and dance. Family plans are detected automatically from the event text, in Spanish and Basque.
 - **Map.** All the matching events on an OpenStreetMap map, grouped by venue.
 - **Saved plans.** Kept in the browser. There is no account.
-- **Notifications** (Web Push), only after the user turns them on: new events for their profile, weekend suggestions, reminders for saved plans and alerts when a saved plan changes. There are quiet hours and a limit of two a day. On iPhone and iPad, they work when the site is added to the Home Screen.
+- **Notifications** (Web Push), only after the user turns them on. Each user creates their own alerts: which plans (for children, by category, by venue, only at the weekend) and when to hear about them (soon after they are added, once a day, on Friday for the weekend or on Sunday for the next week). There are also reminders for saved plans and alerts when a saved plan changes. There are quiet hours and a limit of two a day. On iPhone and iPad, they work when the site is added to the Home Screen.
 - **Event pages** with a calendar download, sharing, and links to tickets and to the organiser's page.
 - **For AI agents.** A public [MCP server](#for-ai-agents) and an [llms.txt](https://lacultureta.com/llms.txt) file, so that assistants can answer questions about what to do in Donostia.
 - **Two languages.** Spanish (`/es`) and Basque (`/eu`), with relative dates such as "Este jueves" or "Ostegun honetan".

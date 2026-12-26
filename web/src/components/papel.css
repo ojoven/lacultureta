@@ -19,7 +19,7 @@
 .paper-welcome .welcome-intro { font-size: 13px; line-height: 1.45; margin-top: 10px; }
 .paper-welcome .welcome-instructions { margin-top: 12px; gap: 5px; font-size: 12px; }
 .paper-welcome .welcome-instructions p > span { width: 23px; height: 23px; }
-@media(min-width: 760px) {
+@media(min-width: 760px) and (max-width: 899px), (min-width: 760px) and (max-height: 599px) {
   .discovery-app .paper-welcome.discovery-card { border: 0; box-shadow: none; }
 }
 @media(max-height: 740px) {

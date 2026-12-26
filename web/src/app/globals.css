@@ -21,3 +21,4 @@
 .eyebrow>.source-label{font-size:11px;letter-spacing:.4px}
 .map-event-item .source-label{padding:3px 8px;font-size:10px;width:max-content}
 @media(max-width:760px){.source-label{font-size:10px;padding:6px 9px}}
+.event-page .detail-content>.primary-button{width:100%;max-width:340px;min-height:50px;margin:22px 0 6px}

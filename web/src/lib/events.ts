@@ -30,7 +30,8 @@ const select = `SELECT e.id,e.source,e.category,e.start_date AS startDate,e.end_
   e.image,e.event_language AS eventLanguage,e.is_free AS isFree,
   t.title,t.description,t.place,t.price,t.hours,t.url,t.ticket_url AS ticketUrl
   FROM events e JOIN event_translations t ON t.event_id=e.id`;
-const activeEvent=`NOT EXISTS(SELECT 1 FROM event_origins active_origin WHERE active_origin.event_id=e.id AND active_origin.source<>'kulturklik' AND active_origin.cancelled=1)
+/** Leaves out events that their organiser cancelled or withdrew. */
+export const activeEvent=`NOT EXISTS(SELECT 1 FROM event_origins active_origin WHERE active_origin.event_id=e.id AND active_origin.source<>'kulturklik' AND active_origin.cancelled=1)
   AND (NOT EXISTS(SELECT 1 FROM event_origins direct_origin WHERE direct_origin.event_id=e.id AND direct_origin.source<>'kulturklik')
     OR EXISTS(SELECT 1 FROM event_origins live_origin WHERE live_origin.event_id=e.id AND live_origin.source<>'kulturklik' AND live_origin.active=1))`;
 function eventConditions(query:EventQuery) {

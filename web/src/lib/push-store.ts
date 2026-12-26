@@ -2,7 +2,7 @@ import { createHash, randomUUID, timingSafeEqual, ECDH } from 'node:crypto';
 import { z } from 'zod';
 import { db } from './db';
 import { notificationPreferencesSchema, type NotificationPreferences } from './notification-preferences';
-import { savedSnapshot } from './push-planner';
+import { savedSnapshot, startAlertChecks } from './push-planner';
 
 export function validPushEndpoint(value: string) {
   try {
@@ -31,7 +31,7 @@ export class PushError extends Error { constructor(public status: number, messag
 export function saveSubscription(input: z.infer<typeof pushRequestSchema>, token: string, requester: string, now = new Date()) {
   const database = db(), hash = tokenHash(token), stamp = now.toISOString();
   return database.transaction(() => {
-    const previous = database.prepare('SELECT id,token_hash FROM push_subscriptions WHERE endpoint=? OR token_hash=?').get(input.subscription.endpoint, hash) as {id:string;token_hash:string}|undefined;
+    const previous = database.prepare('SELECT id,token_hash,preferences,last_new_check FROM push_subscriptions WHERE endpoint=? OR token_hash=?').get(input.subscription.endpoint, hash) as {id:string;token_hash:string;preferences:string;last_new_check:string}|undefined;
     if (previous && !timingSafeEqual(Buffer.from(previous.token_hash), Buffer.from(hash))) throw new PushError(403, 'This subscription belongs to another device token');
     if (!previous) {
       const { count } = database.prepare('SELECT COUNT(*) AS count FROM push_subscriptions WHERE requester_hash=? AND created_at>?').get(requester, new Date(now.getTime()-86400000).toISOString()) as {count:number};
@@ -41,6 +41,7 @@ export function saveSubscription(input: z.infer<typeof pushRequestSchema>, token
     database.prepare(`INSERT INTO push_subscriptions VALUES (@id,@endpoint,@p256dh,@auth,@hash,@preferences,@requester,@stamp,@stamp,@stamp)
       ON CONFLICT(id) DO UPDATE SET endpoint=excluded.endpoint,p256dh=excluded.p256dh,auth=excluded.auth,preferences=excluded.preferences,updated_at=excluded.updated_at`)
       .run({id,...input.subscription,...input.subscription.keys,hash,preferences:JSON.stringify(input.preferences),requester,stamp});
+    startAlertChecks({...previous,id},input.preferences.alerts,now);
     savedSnapshot({id},input.preferences);
     return id;
   })();
@@ -48,9 +49,10 @@ export function saveSubscription(input: z.infer<typeof pushRequestSchema>, token
 export function updatePreferences(preferences: NotificationPreferences, token: string) {
   const database=db();
   database.transaction(()=>{
-    const subscriber=database.prepare('SELECT id FROM push_subscriptions WHERE token_hash=?').get(tokenHash(token)) as {id:string}|undefined;
+    const subscriber=database.prepare('SELECT id,preferences,last_new_check FROM push_subscriptions WHERE token_hash=?').get(tokenHash(token)) as {id:string;preferences:string;last_new_check:string}|undefined;
     if(!subscriber)throw new PushError(404,'Subscription not found');
     database.prepare('UPDATE push_subscriptions SET preferences=?,updated_at=? WHERE id=?').run(JSON.stringify(preferences),new Date().toISOString(),subscriber.id);
+    startAlertChecks(subscriber,preferences.alerts,new Date());
     savedSnapshot(subscriber,preferences);
   })();
 }

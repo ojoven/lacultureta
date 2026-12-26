@@ -1,0 +1,30 @@
+.phone-stage, .phone-frame, .phone-screen { display: contents; }
+.phone-note { display: none; }
+/* The same condition is in discovery.css and personalisation.css, so that the phone uses the small-screen styles. */
+@media(min-width: 900px) and (min-height: 600px) {
+  html:has(.phone-stage), body:has(.phone-stage) { height: 100%; overflow: hidden; }
+  .phone-stage { display: grid; place-items: center; height: 100dvh; position: relative; background: radial-gradient(ellipse at 15% 60%, #dfeacb, transparent 48%), radial-gradient(ellipse at 88% 20%, #ffe3da, transparent 42%), var(--paper); }
+  .phone-frame { display: block; width: 412px; height: min(calc(100dvh - 32px), 866px); padding: 11px; border-radius: 52px; background: #19211f; box-shadow: 0 0 0 2px #465049, 0 30px 80px #19211f40; }
+  /* The transform keeps fixed elements, such as the toast, inside the phone. */
+  .phone-screen { display: block; height: 100%; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 41px; background: var(--paper); transform: translateZ(0); }
+  .phone-screen .discovery-app { height: 100%; }
+  .phone-note { display: block; position: absolute; left: calc(50% + 236px); top: 50%; width: min(330px, calc(50vw - 250px)); transform: translateY(-50%); }
+  .phone-note p { font-family: var(--display); font-weight: 700; font-size: clamp(21px, 2.4vw, 36px); line-height: 1.08; letter-spacing: -1px; margin: 0; }
+  .phone-note p span { display: block; color: #c0432c; }
+  .phone-note-arrow { display: block; width: 112px; margin: 14px 0 10px 28px; fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+  .phone-note-qr { display: block; width: 168px; height: 168px; border-radius: 16px; background: white; fill: #19211f; box-shadow: 0 0 0 1px var(--line), 0 10px 30px #19211f1a; }
+  .phone-note small { display: block; margin-top: 11px; font-size: 13px; color: #56664d; }
+  .phone-stage dialog { width: 366px; max-width: 366px; max-height: calc(min(100dvh - 32px, 866px) - 70px); }
+  .phone-stage dialog::backdrop { inset: auto; top: calc(50dvh - min(100dvh - 32px, 866px) / 2 + 11px); left: calc(50vw - 195px); width: 390px; height: calc(min(100dvh - 32px, 866px) - 22px); border-radius: 41px; }
+  .phone-screen .site-header { height: 56px; }
+  .phone-screen .main-nav { display: none; }
+  .phone-screen .header-inner { padding: 0 18px; gap: 10px; }
+  .phone-screen .brand { font-size: 23px; gap: 5px; }
+  .phone-screen .event-page { padding: 16px 20px; }
+  .phone-screen .event-page > .text-button { margin-bottom: 12px; }
+  .phone-screen .event-page-image { height: 240px; }
+  .phone-screen .event-page .detail-content { padding: 20px 0; }
+  .phone-screen .event-page h1 { font-size: 28px; }
+  .phone-stage .detail-actions { flex-direction: column; gap: 9px; }
+  .phone-screen .site-footer { flex-wrap: wrap; gap: 12px; padding: 20px; }
+}

@@ -10,7 +10,7 @@ import { displayHours } from '@/lib/event-timing';
 import { EventCard, EventImage, SourceLabel, WelcomeCard, type CardInteraction } from './event-card';
 import { sourceNames } from '@/lib/sources';
 import { dictionary, eventDate } from '@/lib/i18n';
-import { categories, EVENT_ID_PATTERN, labelledSources, type CultureEvent, type EventPage, type Language } from '@/lib/types';
+import { categories, labelledSources, type CultureEvent, type EventPage, type Language } from '@/lib/types';
 import { neighbourhoodLabel } from '@/lib/neighbourhoods';
 import type { EventQuery } from '@/lib/events';
 import { profileIds, profiles, profileLabel, type ProfileId } from '@/lib/profiles';
@@ -21,16 +21,22 @@ import { track, eventProperties, filterProperties } from '@/lib/analytics';
 import { ticketLink } from '@/lib/attribution';
 import { CARD_EXIT_MS } from '@/lib/card-motion';
 import { swipeHistoryKey, readSwipeHistory, rememberSwipe, type SwipedPlan } from '@/lib/swipe-history';
+import { AlertPlans } from './alert-plans';
+import { readSavedPlans, savedPlansKey as storageKey, togglePlan } from '@/lib/saved-plans';
 import './discovery.css';
 import './personalisation.css';
 import './papel.css';
 
 const EventMap=dynamic(()=>import('./event-map'),{ssr:false});
 
-const storageKey = 'lacultureta.saved.v2';
 const welcomeKey = 'lacultureta.welcome.v1';
 const profileKey = 'lacultureta.profile.v1';
 const defaults: Record<string, string | number> = { profile:'all', category: 'all', period: 'all', free: '0', page: 1, q: '', source: '', place: '', neighbourhood:'', from:'', to:'' };
+
+function storedProfile():ProfileId {
+  try{const stored=localStorage.getItem(profileKey) as ProfileId|null;if(stored&&profileIds.includes(stored))return stored;}catch{}
+  return 'all';
+}
 
 export function Discovery({ language, initial, initialQuery, initialSaved, initialMap=false }: { language: Language; initial: EventPage; initialQuery: EventQuery; initialSaved: boolean; initialMap?:boolean }) {
   const t = dictionary(language);
@@ -40,9 +46,11 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
   const [savedView, setSavedView] = useState(initialSaved);
   const [mapView,setMapView]=useState(initialMap&&!initialSaved);
   const [savedIndex, setSavedIndex] = useState(0);
-  const [welcome, setWelcome] = useState(!initialSaved&&!initialMap);
+  const [welcome, setWelcome] = useState(!initialSaved&&!initialMap&&!initialQuery.ids);
   const [ready, setReady] = useState(false);
   const [dismissed, setDismissed] = useState<SwipedPlan[]>([]);
+  // The plans of one notification: a list with all of them, also the ones seen or saved before.
+  const alertView=!!query.ids&&!savedView;
   const [filterOpen, setFilterOpen] = useState(false);
   const [dateRangeOpen,setDateRangeOpen]=useState(false);
   const [profileOpen, setProfileOpen] = useState(false),[notificationOpen,setNotificationOpen]=useState(false);
@@ -66,13 +74,12 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
 
   useEffect(() => {
     try {
-      const ids = JSON.parse(localStorage.getItem(storageKey) || '[]');
-      if (Array.isArray(ids)) setSaved(ids.filter((id: unknown) => typeof id === 'string' && EVENT_ID_PATTERN.test(id)).slice(0, 100));
+      setSaved(readSavedPlans(localStorage.getItem(storageKey)));
     } catch {}
     try {
       setDismissed(readSwipeHistory(localStorage.getItem(swipeHistoryKey)));
       if (localStorage.getItem(welcomeKey)) setWelcome(false);
-      if(!new URLSearchParams(window.location.search).has('profile')) {
+      if(!initialQuery.ids&&!new URLSearchParams(window.location.search).has('profile')) {
         const stored=localStorage.getItem(profileKey) as ProfileId|null;
         if(stored&&profileIds.includes(stored)&&stored!==initialQuery.profile){firstRequest.current=false;setQuery(previous=>({...previous,profile:stored,category:'all',period:stored==='family'&&!new URLSearchParams(window.location.search).has('period')?'weekend':previous.period}));}
       }
@@ -81,13 +88,13 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
     return () => clearTimeout(animationTimer.current);
   }, []);
   useEffect(() => { if (ready) { try { localStorage.setItem(storageKey, JSON.stringify(saved)); } catch {} } }, [saved, ready]);
-  useEffect(()=>{if(ready)try{localStorage.setItem(profileKey,query.profile);}catch{}},[ready,query.profile]);
+  useEffect(()=>{if(ready&&!query.ids)try{localStorage.setItem(profileKey,query.profile);}catch{}},[ready,query.profile,query.ids]);
   useEffect(()=>{if(ready)try{localStorage.setItem(swipeHistoryKey,JSON.stringify(dismissed));}catch{}},[ready,dismissed]);
   useEffect(() => {
     const listener = (event: StorageEvent) => {
       if(event.key===swipeHistoryKey){setDismissed(readSwipeHistory(event.newValue));return;}
       if (event.key !== storageKey) return;
-      try { const ids = JSON.parse(event.newValue || '[]'); if (Array.isArray(ids)) setSaved(ids.filter((id: unknown) => typeof id === 'string' && EVENT_ID_PATTERN.test(id)).slice(0, 100)); } catch {}
+      setSaved(readSavedPlans(event.newValue));
     };
     window.addEventListener('storage', listener);
     return () => window.removeEventListener('storage', listener);
@@ -97,6 +104,7 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) if (value && value !== defaults[key] && !['lang', 'ids', 'limit', 'page', 'q'].includes(key)) params.set(key, String(value));
     if (savedView) params.set('saved', '1');
+    else if (query.ids) params.set('ids', query.ids);
     if(mapView)params.set('view','map');
     const nextUrl=`/${language}${params.size ? '?' + params : ''}`;
     if(window.location.pathname+window.location.search!==nextUrl)window.history.replaceState(null, '', nextUrl);
@@ -130,11 +138,11 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
   const visible = savedView ? data.events.slice(savedIndex) : ready?data.events.filter(e => !dismissedIds.has(e.id)&&!saved.includes(e.id)):[];
   const current = visible[0];
   const showingWelcome = welcome && !savedView&&!mapView;
-  const showingInvitation=notifications.invite&&!showingWelcome&&!savedView&&!mapView;
+  const showingInvitation=notifications.invite&&!alertView&&!showingWelcome&&!savedView&&!mapView;
   const specialCard=showingWelcome||showingInvitation;
-  const blocked = mapView||!!leaving || !!detail || filterOpen || dateRangeOpen || profileOpen || notificationOpen || (loading && query.page === 1);
+  const blocked = mapView||alertView||!!leaving || !!detail || filterOpen || dateRangeOpen || profileOpen || notificationOpen || (loading && query.page === 1);
   useEffect(()=>{
-    if(mapView||!ready||loading||leaving||loadedQuery.current!==JSON.stringify(query))return;
+    if(mapView||alertView||!ready||loading||leaving||loadedQuery.current!==JSON.stringify(query))return;
     const empty=!showingWelcome&&!showingInvitation&&!current;
     if(empty&&!savedView&&data.total>0&&query.page<data.pages)return; // The next page loads automatically.
     const key=showingWelcome?'welcome':showingInvitation?'notification':current?`${savedView?'saved':'discover'}:${current.id}`:`empty:${savedView?'saved':loadedQuery.current}`;
@@ -144,27 +152,30 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
     else if(current&&!showingInvitation)track('event_viewed',{...eventProperties(current),profile:query.profile,view:savedView?'saved':'discover'});
     // no_events: nothing matches these filters. all_seen: every match was already swiped or saved on this device.
     else if(empty&&!savedView)track('results_empty',{...filterProperties(query),view:'discover',status:data.total?'all_seen':'no_events'});
-  },[mapView,ready,loading,leaving,query,current,showingWelcome,showingInvitation,savedView,data.total,data.pages]);
+  },[mapView,alertView,ready,loading,leaving,query,current,showingWelcome,showingInvitation,savedView,data.total,data.pages]);
   useEffect(() => {
-    if (!ready || mapView || savedView || showingWelcome || loading || error || visible.length > 5 || query.page >= data.pages || data.page !== query.page) return;
+    if (!ready || mapView || alertView || savedView || showingWelcome || loading || error || visible.length > 5 || query.page >= data.pages || data.page !== query.page) return;
     setQuery(q => ({ ...q, page: q.page + 1 }));
-  }, [ready, mapView, savedView, showingWelcome, loading, error, visible.length, query.page, data.pages, data.page]);
+  }, [ready, mapView, alertView, savedView, showingWelcome, loading, error, visible.length, query.page, data.pages, data.page]);
 
   const update = (patch: Partial<EventQuery>,report=true) => {
     if(report)for(const [key,value] of Object.entries(patch))if(['category','period','source','place','free','neighbourhood'].includes(key)&&value!==query[key as keyof EventQuery])track('filter_changed',{filter:key,value:key==='place'?(value?'selected':'all'):String(value),profile:query.profile});
     clearTimeout(animationTimer.current); actionLock.current = false; gesture.current = null;
-    const nextPatch=patch.period&&patch.period!=='custom'?{...patch,from:'',to:''}:patch;
+    // Any other choice leaves the plans of a notification and returns to the user's own profile.
+    const leaving=query.ids&&Object.keys(patch).length?{ids:undefined,limit:24,profile:storedProfile()}:{};
+    const nextPatch={...leaving,...patch,...(patch.period&&patch.period!=='custom'?{from:'',to:''}:{})};
     setDrag(0); setLeaving(null); setQuery(q => ({ ...q, ...nextPatch, page: 1, q: '' }));
   };
+  const leaveAlert=()=>{const profile=storedProfile();track('navigation_changed',{view:'discover',profile});update({profile,period:profile==='family'?'weekend':'all'},false);};
   const reset = () => {track('filter_changed',{filter:'reset',value:'all'});update({ profile:'all',category: 'all', period: 'all', source: '', place: '', free: '0', neighbourhood:'', ids: undefined },false);};
   const chooseProfile=(profile:ProfileId)=>{track('profile_selected',{profile,previous_profile:query.profile});update({profile,category:'all',period:profile==='family'?'weekend':'all',place:'',source:'',free:'0'},false);setSavedView(false);setProfileOpen(false);};
   const finishWelcome = useCallback((method='button') => { if(welcome)track('welcome_started',{method});setWelcome(false); try { localStorage.setItem(welcomeKey, '1'); } catch {} }, [welcome]);
   const toggleSave = (id: string) => {
     const event=detail?.id===id?detail:data.events.find(item=>item.id===id);
-    track(saved.includes(id)?'event_removed':'event_saved',{...(event?eventProperties(event):{event_id:id}),method:detail?'details':'saved_list',profile:query.profile});
-    setSaved(ids => ids.includes(id) ? ids.filter(i => i !== id) : [id, ...ids].slice(0, 100));
+    track(saved.includes(id)?'event_removed':'event_saved',{...(event?eventProperties(event):{event_id:id}),method:detail?'details':alertView?'alert_list':'saved_list',profile:query.profile});
+    setSaved(ids => togglePlan(ids, id));
   };
-  const openDetails=(event:CultureEvent)=>{track('event_details_opened',{...eventProperties(event),profile:query.profile,view:savedView?'saved':'discover'});setDetail(event);};
+  const openDetails=(event:CultureEvent)=>{track('event_details_opened',{...eventProperties(event),profile:query.profile,view:savedView?'saved':alertView?'alert':'discover'});setDetail(event);};
   const openProfiles=(method:string)=>{track('profile_menu_opened',{method,profile:query.profile});setProfileOpen(true);};
   const openNotifications=(method:string)=>{track('notifications_opened',{method,profile:query.profile});setNotificationOpen(true);};
   const rate = useCallback((like: boolean,method:'button'|'swipe'|'keyboard'='button') => {
@@ -214,7 +225,8 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
   const navigate = (savedPage: boolean,view=savedPage?'saved':'discover') => {
     track('navigation_changed',{view,profile:query.profile});
     setMapView(false);
-    update({ category: 'all', period: savedPage?'all':query.profile==='family'?'weekend':'all', place: '', source: '', free: '0',neighbourhood:savedPage?'':query.neighbourhood },false);
+    const profile=query.ids?storedProfile():query.profile;
+    update({ category: 'all', period: savedPage?'all':profile==='family'?'weekend':'all', place: '', source: '', free: '0',neighbourhood:savedPage?'':query.neighbourhood },false);
     if (savedPage && !savedView) setData(previous => ({ ...previous, events: previous.events.filter(event => saved.includes(event.id)), total: saved.length }));
     setSavedView(savedPage); setDetail(null); if (!savedPage&&view!=='about') finishWelcome('navigation');
   };
@@ -228,7 +240,7 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
   const filterCount = [query.place,query.neighbourhood, query.free === '1'].filter(Boolean).length;
   const languageParams = new URLSearchParams();
   for (const key of ['profile','category', 'period', 'from', 'to', 'free','neighbourhood'] as const) if (query[key] && query[key] !== defaults[key]) languageParams.set(key, query[key]);
-  if (savedView) languageParams.set('saved', '1');
+  if (savedView) languageParams.set('saved', '1'); else if(query.ids)languageParams.set('ids',query.ids);
   if(mapView)languageParams.set('view','map');
   const price = (event: CultureEvent) => event.isFree ? t.free : event.price || t.priceUnknown;
   const deckEvents = visible.slice(0, specialCard ? 2 : 3);
@@ -243,8 +255,8 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
     </section>
 
     <main id="main" className="app-main" aria-busy={loading}>
-      <div className="app-status"><span><Asterisk size={15} />{mapView?t.map:<><strong>{savedView&&current?`${savedIndex+1} / ${data.events.length}`:data.total}</strong> {savedView ? t.savedCount : t.plans}</>}{loading && <LoaderCircle size={14} className="spinning" />}</span><button className="profile-status" onClick={()=>openProfiles('status')} aria-label={p.profiles}><PaperIllustration profile={query.profile} eager/><span className="profile-status-label">{profileLabel(query.profile,language)}</span><ChevronDown size={12}/></button></div>
-      {mapView?<EventMap query={query} language={language} saved={saved} onDetails={setDetail} onCards={showCards} onFacets={page=>setData(previous=>({...previous,places:page.places,neighbourhoods:page.neighbourhoods}))}/>:<section className="app-deck" aria-label={savedView ? t.saved : t.discover}>
+      <div className="app-status"><span><Asterisk size={15} />{mapView?t.map:<><strong>{savedView&&current?`${savedIndex+1} / ${data.events.length}`:data.total}</strong> {savedView ? t.savedCount : alertView ? p.alertPlans.toLocaleLowerCase(language) : t.plans}</>}{loading && <LoaderCircle size={14} className="spinning" />}</span>{alertView?<button className="alert-view-exit" onClick={leaveAlert}>{p.wholeAgenda}</button>:<button className="profile-status" onClick={()=>openProfiles('status')} aria-label={p.profiles}><PaperIllustration profile={query.profile} eager/><span className="profile-status-label">{profileLabel(query.profile,language)}</span><ChevronDown size={12}/></button>}</div>
+      {mapView?<EventMap query={query} language={language} saved={saved} onDetails={setDetail} onCards={showCards} onFacets={page=>setData(previous=>({...previous,places:page.places,neighbourhoods:page.neighbourhoods}))}/>:alertView&&!error&&data.events.length?<AlertPlans events={data.events} saved={saved} language={language} title={p.alertPlans} onDetails={openDetails} onSave={toggleSave}/>:<section className="app-deck" aria-label={savedView ? t.saved : t.discover}>
         {error ? <div className="empty-state"><h2>{t.error}</h2><button className="primary-button" onClick={() => setReload(n => n + 1)}>{t.retry}</button></div> : loading && !current && !specialCard ? <div className="empty-state" role="status" aria-label={language === 'eu' ? 'Planak kargatzen' : 'Cargando planes'}><LoaderCircle className="spinning" size={30} /></div> : current || specialCard ? <>
           <div className="card-stack">
             {deckEvents.map((event, index) => <EventCard key={event.id} event={event} language={language} depth={index + (specialCard ? 1 : 0)} drag={drag} leaving={leaving} interaction={interaction} onDetails={() => {if(!blocked&&!actionLock.current)openDetails(event);}} />).reverse()}
@@ -262,7 +274,7 @@ export function Discovery({ language, initial, initialQuery, initialSaved, initi
               <button className="save-button" disabled={blocked} onClick={() => rate(true)}><Heart size={22} /><span>{t.save}</span></button>
             </>}
           </div>
-        </> : <div className="empty-state"><Sparkles size={36} /><h2>{savedView ? t.emptySaved : data.total ? t.caughtUp : t.noEvents}</h2><p>{savedView ? t.emptySavedText : data.total ? t.caughtUpText : t.noEventsText}</p><button className="primary-button" disabled={loading} onClick={() => { if (savedView) navigate(false); else if (query.page < data.pages) setQuery(q => ({ ...q, page: q.page + 1 })); else reset(); }}>{query.page < data.pages && !savedView ? t.loadMore : t.restart}</button></div>}
+        </> : <div className="empty-state"><Sparkles size={36} /><h2>{savedView ? t.emptySaved : alertView ? p.alertPast : data.total ? t.caughtUp : t.noEvents}</h2><p>{savedView ? t.emptySavedText : alertView ? '' : data.total ? t.caughtUpText : t.noEventsText}</p><button className="primary-button" disabled={loading} onClick={() => { if (savedView) navigate(false); else if (query.page < data.pages) setQuery(q => ({ ...q, page: q.page + 1 })); else if (alertView) leaveAlert(); else reset(); }}>{query.page < data.pages && !savedView ? t.loadMore : alertView ? p.wholeAgenda : t.restart}</button></div>}
       </section>}
     </main>
 

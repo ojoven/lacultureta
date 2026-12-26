@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PhoneStage } from '@/components/phone-stage';
 import { Discovery } from '@/components/discovery';
 import { listEvents, querySchema } from '@/lib/events';
 import type { Language } from '@/lib/types';
@@ -10,6 +11,8 @@ export async function generateMetadata({params}:{params:Promise<{lang:Language}>
 export default async function Page({params,searchParams}:{params:Promise<{lang:Language}>;searchParams:Promise<Record<string,string|string[]|undefined>>}){
   const {lang}=await params;const search=await searchParams;
   const parsed=querySchema.safeParse({...search,lang,source:''});
-  const query={...(parsed.success?parsed.data:querySchema.parse({lang})),q:'',venue:''};
-  return <Discovery language={lang} initial={listEvents(search.saved==='1'?{...query,ids:''}:query)} initialQuery={query} initialSaved={search.saved==='1'} initialMap={search.view==='map'}/>;
+  const filters=parsed.success?parsed.data:querySchema.parse({lang});
+  // The plans of a notification appear together in one list.
+  const query={...filters,q:'',venue:'',limit:filters.ids?100:filters.limit};
+  return <PhoneStage language={lang}><Discovery language={lang} initial={listEvents(search.saved==='1'?{...query,ids:''}:query)} initialQuery={query} initialSaved={search.saved==='1'} initialMap={search.view==='map'}/></PhoneStage>;
 }

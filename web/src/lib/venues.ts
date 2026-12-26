@@ -95,3 +95,29 @@ export function linkEventVenues(database:Database.Database,events:VenueEvent[]) 
 export function venueCoverage(database:Database.Database) {
   return database.prepare(`SELECT COUNT(*) AS venues,SUM(latitude IS NOT NULL) AS located,SUM(neighbourhood IS NOT NULL) AS neighbourhoods FROM venues`).get();
 }
+/** Names that people use for the venues with events. The city registry has them in capitals and only in Basque, so the organisers' own spelling goes first. */
+export function venueNames(database:Database.Database,language:Language):Map<string,string> {
+  const aliases=new Map((database.prepare('SELECT alias,venue_id AS id FROM venue_aliases').all() as {alias:string;id:string}[]).map(row=>[row.alias,row.id]));
+  const names=new Map<string,string>();
+  for(const row of database.prepare(`SELECT ev.venue_id AS id,t.place FROM event_venues ev JOIN event_translations t ON t.event_id=ev.event_id AND t.language=?
+    WHERE t.place<>'' GROUP BY ev.venue_id,t.place ORDER BY COUNT(*) DESC,t.place`).all(language) as {id:string;place:string}[])
+    // A room, such as "Sala 1" at Tabakalera, is not a name of its venue.
+    if(!names.has(row.id)&&aliases.get(venueKey(row.place))===row.id)names.set(row.id,row.place);
+  for(const row of database.prepare("SELECT id,CASE WHEN ?='eu' THEN name_eu ELSE name_es END AS name FROM venues").all(language) as {id:string;name:string}[])
+    if(!names.has(row.id))names.set(row.id,row.name===row.name.toUpperCase()?row.name.toLowerCase().replace(/(^|[\s-])\p{L}/gu,letter=>letter.toUpperCase()):row.name);
+  return names;
+}
+/** A place without a known address gets a new ID when it joins the registry. An alert for the old ID follows it. */
+export function currentVenueIds(database:Database.Database,ids:string[]):string[] {
+  return [...new Set(ids.map(id=>{
+    const venue=id.startsWith('unresolved-')?database.prepare('SELECT name_es AS name FROM venues WHERE id=?').get(id) as {name:string}|undefined:undefined;
+    return venue&&(database.prepare('SELECT venue_id AS id FROM venue_aliases WHERE alias=?').get(venueKey(venue.name)) as {id:string}|undefined)?.id||id;
+  }))];
+}
+/** Venues to choose from in an alert. A place that appears only once in the agenda is left out, and so is "Donostia" without a venue. */
+export function alertVenues(database:Database.Database,language:Language):{id:string;name:string}[] {
+  const names=venueNames(database,language);
+  const rows=database.prepare(`SELECT v.id,v.status,v.name_es AS name,COUNT(*) AS events FROM venues v JOIN event_venues ev ON ev.venue_id=v.id GROUP BY v.id`).all() as {id:string;status:string;name:string;events:number}[];
+  return rows.filter(row=>row.status!=='unresolved'||row.events>1&&venueKey(row.name)!=='donostia')
+    .map(row=>({id:row.id,name:names.get(row.id)!})).sort((a,b)=>a.name.localeCompare(b.name,language));
+}

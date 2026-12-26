@@ -30,6 +30,7 @@ export async function dispatchNotifications(options:{dryRun?:boolean;now?:Date;s
       }
     }
   }
-  if(!dryRun)database.prepare('DELETE FROM push_deliveries WHERE sent_at<?').run(new Date((options.now||new Date()).getTime()-90*86400000).toISOString());
+  const expiry=new Date((options.now||new Date()).getTime()-90*86400000).toISOString();
+  if(!dryRun){database.prepare('DELETE FROM push_deliveries WHERE sent_at<?').run(expiry);database.prepare('DELETE FROM push_announced WHERE announced_at<?').run(expiry);}
   return summary;
 }

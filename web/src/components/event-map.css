@@ -51,7 +51,7 @@
 .map-missing > svg { flex-shrink: 0; margin-top: 2px; }
 .map-missing button { display: inline-flex; align-items: center; gap: 3px; color: #34512d; text-decoration: underline; }
 .map-data-credit { display: block; padding-top: 4px; font-size: 10px; line-height: 1.35; color: #67765f; text-align: center; }
-@media(min-width: 760px) {
+@media(min-width: 760px) and (max-width: 899px), (min-width: 760px) and (max-height: 599px) {
   .event-map-layout { grid-template-columns: minmax(0,1fr) 320px; grid-template-rows: minmax(0,1fr); }
   .map-panel { border-top: 0; border-left: 1px solid var(--line); }
   .map-panel-heading { padding: 18px 17px 14px; }
