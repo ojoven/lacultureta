@@ -65,6 +65,11 @@ export function db() {
       event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, first_seen_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS first_seen_date ON event_first_seen(first_seen_at);
+    -- Whether a source labels the event as being for children. No row: no source says. A separate table, because
+    -- earlier releases insert events by column position and must still work after a rollback.
+    CREATE TABLE IF NOT EXISTS event_family_labels (
+      event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, family INTEGER NOT NULL
+    );
     -- A duplicate event merged into another one. Its ID still leads to the event it was merged into.
     CREATE TABLE IF NOT EXISTS event_aliases (
       id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
@@ -132,9 +137,12 @@ export function storeEvents(events: ImportedEvent[]) {
   database.transaction(() => {
     const now = new Date().toISOString();
     const firstSeen = database.prepare('INSERT OR IGNORE INTO event_first_seen VALUES (?,?)');
+    const familyLabel = database.prepare('INSERT INTO event_family_labels VALUES (?,?) ON CONFLICT(event_id) DO UPDATE SET family=excluded.family');
     for (const event of events) {
       const free = /gratis|gratuit|doan|sarrera librea|entrada libre|^0\s*€?$/i.test(event.translations.es.price);
-      eventStatement.run({ ...event, isFree: +free, now });
+      const { family, ...stored } = event;
+      eventStatement.run({ ...stored, isFree: +free, now });
+      if (family !== undefined) familyLabel.run(event.id, +family);
       firstSeen.run(event.id, now);
       for (const language of ['es', 'eu'] as const) translationStatement.run({ id: event.id, language, ...event.translations[language] });
     }

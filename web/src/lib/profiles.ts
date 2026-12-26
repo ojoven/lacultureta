@@ -1,5 +1,4 @@
-import { isFamilyAudience } from './audience';
-import type { Category, CultureEvent, Language } from './types';
+import type { Category, Language } from './types';
 
 export const profileIds = ['all', 'family', 'music', 'cinema', 'curious', 'stage'] as const;
 export type ProfileId = typeof profileIds[number];
@@ -12,8 +11,3 @@ export const profiles: Record<ProfileId, { categories: readonly Category[]; es: 
   stage: { categories: ['theatre'], es: ['A escena', 'Teatro, danza y artes escénicas.'], eu: ['Oholtzara', 'Antzerkia, dantza eta arte eszenikoak.'] },
 };
 export function profileLabel(profile: ProfileId, language: Language) { return profiles[profile][language][0]; }
-export function matchesProfile(event: Pick<CultureEvent, 'title' | 'description' | 'category'>, profile: ProfileId) {
-  if (profile === 'all') return true;
-  if (profile === 'family') return isFamilyAudience(event.title,event.description);
-  return profiles[profile].categories.includes(event.category);
-}

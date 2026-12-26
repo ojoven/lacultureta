@@ -145,6 +145,8 @@ export function mergeDuplicates(database: Database.Database, duplicates: Duplica
       database.prepare('UPDATE event_origins SET event_id=@survivor WHERE event_id=@id').run(ids);
       database.prepare(`UPDATE event_first_seen SET first_seen_at=MIN(first_seen_at,COALESCE((SELECT first_seen_at FROM event_first_seen WHERE event_id=@id),first_seen_at))
         WHERE event_id=@survivor`).run(ids);
+      database.prepare(`INSERT INTO event_family_labels SELECT @survivor,family FROM event_family_labels WHERE event_id=@id
+        ON CONFLICT(event_id) DO UPDATE SET family=MAX(family,excluded.family)`).run(ids);
       database.prepare('UPDATE event_aliases SET event_id=@survivor WHERE event_id=@id').run(ids);
       database.prepare(`INSERT INTO event_aliases(id,event_id,reason,merged_at) VALUES (@id,@survivor,@reason,@now)
         ON CONFLICT(id) DO UPDATE SET event_id=excluded.event_id,reason=excluded.reason,merged_at=excluded.merged_at`).run({ ...ids, reason, now });

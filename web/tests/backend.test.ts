@@ -19,6 +19,9 @@ test('both live organiser formats keep Spanish and Basque under the same stable 
   assert.equal(dk.source,'donostia-kultura');assert.equal(tab.source,'tabakalera');
   for(const event of [dk,tab]){assert.ok(event.translations.es.title);assert.ok(event.translations.eu.title);assert.match(event.id,/^kk-\d+$/);assert.match(event.startDate,/^\d{4}-\d{2}-\d{2}$/)}
 });
+test('the Kulturklik children’s type is kept, and other types say nothing about the audience',()=>{
+  assert.equal(parseItem({...fixtures[0],type:14}).family,true);assert.equal(parseItem({...fixtures[0],type:2}).family,undefined);
+});
 test('HTML from the feed is plain text and executable URLs are rejected',()=>{
   assert.equal(cleanText('<p>Kaixo &amp; hola</p><script>alert(1)</script>'),'Kaixo & hola');
   assert.equal(safeUrl('javascript:alert(1)'),'');assert.equal(safeUrl('data:text/html,hello'),'');

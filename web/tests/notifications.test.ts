@@ -203,6 +203,15 @@ test('family discovery and notification digests use the same evidence across bot
   assert.equal(plan?.kind,'weekend');assert.match(plan!.payload.body,/Un viaje/);assert.doesNotMatch(plan!.payload.body,/Drama/);
 });
 
+test('a source label marks an event as being for children in the agenda and in notifications, without text evidence',()=>{
+  const film={...event('kk-503','Frozen','cinema','2026-11-28'),family:true},other={...event('kk-504','Noces','theatre','2026-11-28'),family:false};
+  const workshop={...event('kk-505','Taller infantil','workshops','2026-11-28'),family:false};
+  storeEvents([film,other,workshop]);
+  assert.deepEqual(listEvents(querySchema.parse({profile:'family'})).events.map(event=>event.id).sort(),['kk-503','kk-505']);
+  const plan=planForSubscriber(subscriber({profile:'family',weekend:true}),new Date('2026-11-27T16:00:00Z'));
+  assert.match(plan!.payload.body,/Frozen/);assert.doesNotMatch(plan!.payload.body,/Noces/);
+});
+
 const alert=(id:string,timing:string,patch:Record<string,unknown>={})=>({id,timing,...patch});
 const seenAt=(at:string,...ids:string[])=>{for(const id of ids)db().prepare('UPDATE event_first_seen SET first_seen_at=? WHERE event_id=?').run(at,id);};
 const linkedIds=(url:string)=>new URL('https://lacultureta.test'+url).searchParams.get('ids')?.split(',');

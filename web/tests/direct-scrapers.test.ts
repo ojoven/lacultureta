@@ -7,7 +7,7 @@ import { parseDonostiaAgenda, parseTabakaleraAgenda, fetchDonostiaEvents, fetchT
 import { SourceFetcher, allowedUrl } from '../src/lib/scrapers/http';
 import { mergeImports } from '../src/lib/scrapers/merge';
 import { persistSnapshot } from '../src/lib/scrapers/import-store';
-import { db, storedUpcomingEvents } from '../src/lib/db';
+import { db, storeEvents, storedUpcomingEvents } from '../src/lib/db';
 import { getEvent } from '../src/lib/events';
 import { GET as downloadCalendar } from '../src/app/api/events/[id]/calendar/route';
 import type { ImportedEvent } from '../src/lib/types';
@@ -152,4 +152,41 @@ test('Tabakalera links open a page that exists: its own page with a final slash,
   const records=parseTabakaleraAgenda(document,'es',today);
   assert.equal(records.find(record=>record.key==='14164-427091')!.translation.url,'https://kutxafundazioa.eus/es/agenda/concierto-amanda');
   assert.equal(records.find(record=>record.key.startsWith('9328-'))!.translation.url,'https://www.tabakalera.eus/es/conoce-tabakalera-visita-guiada-es/');
+});
+test('source audience labels mark children’s events, also on other agenda pages and other Donostia Kultura sites',async()=>{
+  const card=(id:number,path:string,label:string)=>`<li class="tarjeta" data-iditem="${id}"><h3 class="tarjeta__titulo"><a href="${path}">Card title</a></h3><p class="tarjeta__tipologia">${label}</p></li>`;
+  const item=(name:string,url:string)=>({item:{'@type':'Event',name,url,startDate:'2026-12-31T17:00',endDate:'2026-12-31T17:00'}});
+  const structured=`<script type="application/ld+json">${JSON.stringify({itemListElement:[item('Frozen','https://www.donostiakultura.eus/es/agenda/frozen'),
+    item('Ene kantak','https://www.victoriaeugenia.eus/es/agenda-entradas/3-ene-kantak?ide=43453'),item('Noces','https://www.donostiakultura.eus/es/agenda/noces'),item('Taller de cómic','https://www.donostiakultura.eus/es/agenda/comic'),item('Sin etiqueta','https://www.donostiakultura.eus/es/agenda/sin'),
+    ...Array.from({length:45},(_,index)=>item('Otro '+index,'https://www.donostiakultura.eus/es/agenda/otro-'+index))]})}</script>`;
+  const pages:Record<string,string>={'':card(1,'/es/agenda/frozen','Infantil')+structured,'24':card(43453,'/es/agenda/ene-kantak-2027','Infantil')+card(3,'/es/agenda/noces','Danza')+card(4,'/es/agenda/comic','Infantil'),'48':card(5,'/es/agenda/otro-44','Música')};
+  const requested:string[]=[];
+  const client=(fail=false)=>({get:async(url:string)=>{const start=new URL(url).searchParams.get('paglimitstart')||'';requested.push(start);if(fail&&start)throw new Error('HTTP 500');return {body:pages[start]};}} as unknown as SourceFetcher);
+  const found=await fetchDonostiaEvents(client());
+  assert.deepEqual(found.slice(0,5).map(event=>event.family),[true,true,false,true,undefined]);
+  assert.equal(found[2].category,'theatre');assert.equal(found[3].category,'workshops');
+  // Titles come from the structured data unless the event is on the first page, as before.
+  assert.equal(found[1].translations.es.title,'Ene kantak');
+  // 50 events are on three pages. The site answers with an error after the last one.
+  assert.deepEqual(requested,['','','24','48']);assert.equal(found.length,50);
+
+  // A failed extra page loses no events, and a stored label survives it.
+  const log=mock.method(console,'error',()=>{});
+  const partial=await fetchDonostiaEvents(client(true));log.mock.restore();
+  assert.equal(partial.length,50);assert.deepEqual(partial.slice(0,5).map(event=>event.family),[true,undefined,undefined,undefined,undefined]);
+  const label=()=>db().prepare('SELECT family FROM event_family_labels WHERE event_id=?').get(found[1].id) as {family:number}|undefined;
+  storeEvents([found[1]]);assert.equal(label()?.family,1);
+  storeEvents([partial[1]]);assert.equal(label()?.family,1);
+  storeEvents([{...found[1],family:false}]);assert.equal(label()?.family,0);
+
+  const document=tab('es');document.result.data.agendas.nodes.find((node:any)=>node.nid===14164).relationships.publicoActividad=[{name:'Público general'},{name:'Infantil y familias'}];
+  const records=parseTabakaleraAgenda(document,'es',today);
+  assert.equal(records.find(record=>record.key==='14164-427091')?.family,true);
+  assert.ok(records.some(record=>record.family===false));
+});
+test('one source that labels an event as being for children is enough',async()=>{
+  const event=(await events())[1],fallback:ImportedEvent={...event,id:'kk-777',externalId:'777',family:true};
+  assert.equal(mergeImports([fallback],[{...event,family:false}]).events[0].family,true);
+  assert.equal(mergeImports([{...fallback,family:undefined}],[{...event,family:false}]).events[0].family,false);
+  assert.equal(mergeImports([{...fallback,family:undefined}],[{...event,family:undefined}]).events[0].family,undefined);
 });

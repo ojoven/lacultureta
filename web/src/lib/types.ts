@@ -11,6 +11,8 @@ export interface ImportedEvent {
   id: string; source: Source; externalId: string; category: Category;
   startDate: string; endDate: string; image: string; eventLanguage: string;
   translations: Record<Language, EventTranslation>;
+  /** Whether the source labels the event as being for children. Undefined when the source does not say. */
+  family?: boolean;
 }
 export interface CultureEvent extends EventTranslation {
   id: string; source: Source; category: Category; startDate: string;

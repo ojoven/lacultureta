@@ -56,6 +56,8 @@ export function parseItem(input: unknown): ImportedEvent {
     category, startDate, endDate,
     image: safeUrl(item.images[0]?.imageUrl), eventLanguage: cleanText(item.language),
     translations: { es: translation('es'), eu: translation('eu') },
+    // Type 14 is "Actividad Infantil". It is rarely used, so another type does not mean that an event is not for children.
+    ...(item.type === 14 ? { family: true } : {}),
   };
 }
 async function requestPage(page: number) {

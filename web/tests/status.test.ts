@@ -59,7 +59,9 @@ test('the next import follows the six-hour UTC schedule', () => {
   assert.equal(nextImport(new Date('2026-12-10T00:15:00Z')), '2026-12-10T06:15:00.000Z');
 });
 
-test('the status page needs the key, keeps it out of the address bar and escapes source text', async () => {
+test('the status page needs the key, keeps it out of the address bar and escapes source text', async t => {
+  // The page uses the current time, and the merges above are dated relative to `now`.
+  t.mock.timers.enable({ apis: ['Date'], now });
   const form = await GET(new NextRequest('https://lacultureta.com/status'));
   assert.equal(form.status, 401); assert.match(await form.text(), /Enter the status key/);
   assert.equal(form.headers.get('Cache-Control'), 'no-store'); assert.equal(form.headers.get('X-Robots-Tag'), 'noindex, nofollow');

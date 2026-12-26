@@ -1,4 +1,4 @@
-/** Conservative audience evidence. A family mentioned in a story is not an audience label. */
+/** Conservative audience evidence in the text, for events that no source labels as being for children. A family mentioned in a story is not an audience label. */
 const normalise=(text:string)=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\u00a0/g,' ');
 const adultOnly=/\b(?:solo para adultos|exclusivamente para adultos|publico adulto|adult(?:s)? only|not (?:suitable )?for children|helduentzako bakarrik)\b|\b(?:mayores de|a partir de|apartir de)\s*(?:1[3-9]|[2-9]\d)\s*anos\b|\b(?:1[3-9]|[2-9]\d)\s*urtetik gorako|\bno (?:es |esta )?(?:recomendad[ao]|apt[ao]|dirigid[ao])[^.!?\n]{0,45}\b(?:ninos|ninas|infantil)\b/;
 const childTitle=/\b(?:taller(?:es)?|concierto(?:s)?|teatro|cine|espectaculo(?:s)?|actividad(?:es)?|sesion(?:es)?|danza|festival|magia|concurso|cuentacuentos)\s+(?:(?:de|para|y|musica|danza|teatro|cine)\s+){0,3}(?:infantil(?:es)?|familiar(?:es)?|en familia|para (?:ninos|ninas|familias))\b/;

@@ -41,7 +41,7 @@ export function mergeImports(fallback: ImportedEvent[], direct: DirectEvent[], s
     // A record stays with the event it was given before, also after a duplicate merge moved it to another event.
     const pinned=storedMap.get(originMap.get('kulturklik|'+item.externalId)||'');
     const previous = pinned||storedMap.get(item.id)||match(item,stored,usedStored);
-    const event=previous?(directIds.has(previous.id)?previous:{...item,id:previous.id,externalId:previous.externalId}):item;
+    const event=previous?(directIds.has(previous.id)?{...previous,family:item.family}:{...item,id:previous.id,externalId:previous.externalId}):item;
     if(previous)usedStored.add(previous.id);
     // When merged duplicates share an event, the event's own record gives the content.
     if(!events.has(event.id)||item.externalId===event.externalId)events.set(event.id,event);
@@ -67,7 +67,9 @@ export function mergeImports(fallback: ImportedEvent[], direct: DirectEvent[], s
     }
     const event: ImportedEvent={id,externalId:previous?.externalId||item.externalId,source:item.source,
       category:item.category==='other'&&previous?previous.category:item.category,startDate:item.startDate,endDate:item.endDate,
-      image:item.image||previous?.image||'',eventLanguage:item.eventLanguage||previous?.eventLanguage||'',translations};
+      image:item.image||previous?.image||'',eventLanguage:item.eventLanguage||previous?.eventLanguage||'',translations,
+      // One source that labels the event as being for children is enough.
+      family:item.family||previous?.family||item.family};
     events.set(id,event);
     origins.push({source:item.source,originKey:item.originKey,eventId:id,url:item.originUrl,cancelled:item.cancelled});
   }

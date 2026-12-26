@@ -4,10 +4,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import stored from './fixtures/stored-duplicates.json';
-import { findDuplicates, pageKey, type DedupeEvent } from '../src/lib/scrapers/dedupe';
+import { findDuplicates, mergeDuplicates, pageKey, type DedupeEvent } from '../src/lib/scrapers/dedupe';
 import { mergeImports } from '../src/lib/scrapers/merge';
 import { persistSnapshot } from '../src/lib/scrapers/import-store';
-import { currentEventId, db, storedUpcomingEvents } from '../src/lib/db';
+import { currentEventId, db, storeEvents, storedUpcomingEvents } from '../src/lib/db';
 import { getEvent, listEvents, querySchema } from '../src/lib/events';
 import type { DirectEvent } from '../src/lib/scrapers/direct';
 import type { ImportedEvent } from '../src/lib/types';
@@ -126,4 +126,12 @@ test('Kulturklik duplicates stay merged, and the kept event\'s own record gives 
     assert.equal(event?.translations.es.title, 'Bidutzi');
     assert.equal(next.events.some(item => item.id === 'kk-201'), false);
   }
+});
+
+test('a merged duplicate passes its children’s label to the event that stays', () => {
+  const text = { title: 'Magia', description: '', place: '', price: '', hours: '', url: '', ticketUrl: '' };
+  const event = (id: string, family?: boolean): ImportedEvent => ({ id, externalId: id, source: 'kulturklik', category: 'other', startDate: '2027-06-01', endDate: '2027-06-01', image: '', eventLanguage: '', translations: { es: text, eu: text }, family });
+  storeEvents([event('kk-9001', false), event('kk-9002', true), event('kk-9003'), event('kk-9004', true)]);
+  mergeDuplicates(db(), [{ id: 'kk-9002', survivor: 'kk-9001', reason: 'same page and title' }, { id: 'kk-9004', survivor: 'kk-9003', reason: 'same page and title' }]);
+  assert.deepEqual(db().prepare("SELECT event_id AS id,family FROM event_family_labels WHERE event_id LIKE 'kk-900%' ORDER BY event_id").all(), [{ id: 'kk-9001', family: 1 }, { id: 'kk-9003', family: 1 }]);
 });

@@ -16,7 +16,7 @@ export interface DirectEvent extends ImportedEvent {
 }
 interface LocalRecord {
   key: string; matchKey: string; language: Language; translation: EventTranslation;
-  category: Category; startDate: string; endDate: string; image: string; eventLanguage: string; cancelled: boolean;
+  category: Category; startDate: string; endDate: string; image: string; eventLanguage: string; cancelled: boolean; family?: boolean;
 }
 const hash = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 24);
 export function normaliseUrl(value: string): string {
@@ -61,16 +61,26 @@ const schemaEvent = z.object({
   offers: z.union([z.object({}).passthrough(), z.array(z.object({}).passthrough())]).optional(),
 }).passthrough();
 
-export function parseDonostiaAgenda(html: string, language: Language, today = madridToday(), skipped: SkippedRecord[] = []): LocalRecord[] {
-  const $ = load(html);
-  const annotations = new Map<string, { title: string; category: Category; language: string }>();
-  $('.tarjeta').each((_, card) => {
-    const url = $(card).find('.tarjeta__titulo a').attr('href');
-    if (url) annotations.set(normaliseUrl(new URL(url, 'https://www.donostiakultura.eus').href), {
-      title: cleanText($(card).find('.tarjeta__titulo').text()), category: categoryFor($(card).find('.tarjeta__tipologia').text()), language: '',
-    });
+const CARDS_PER_PAGE = 24;
+interface DonostiaCard { title: string; label: string }
+/**
+ * The visible cards by event address and by `ide:` number. Only the cards carry the type label, such as "Infantil".
+ * Events of other Donostia Kultura sites, such as the Victoria Eugenia theatre, have a different address in the structured data.
+ * Its `ide` parameter is the ID of the card.
+ */
+export function donostiaCards(html: string): Map<string, DonostiaCard> {
+  const $ = load(html), cards = new Map<string, DonostiaCard>();
+  $('.tarjeta').each((_, element) => {
+    const url = $(element).find('.tarjeta__titulo a').attr('href'), id = $(element).attr('data-iditem');
+    const card = { title: cleanText($(element).find('.tarjeta__titulo').text()), label: cleanText($(element).find('.tarjeta__tipologia').text()) };
+    if (url) cards.set(normaliseUrl(new URL(url, 'https://www.donostiakultura.eus').href), card);
+    if (id) cards.set('ide:' + id, card);
   });
-  const items: unknown[] = [];
+  return cards;
+}
+/** The complete agenda, which every page embeds as structured data. */
+function donostiaItems(html: string): unknown[] {
+  const $ = load(html), items: unknown[] = [];
   $('script[type="application/ld+json"]').each((_, script) => {
     const raw = $(script).text();
     try {
@@ -80,6 +90,12 @@ export function parseDonostiaAgenda(html: string, language: Language, today = ma
       }
     } catch (error) { throw new Error('Donostia Kultura JSON-LD changed: ' + (error as Error).message); }
   });
+  return items;
+}
+/** `labelled`: cards of the other agenda pages. The structured data has every event, but each page shows only 24 cards. */
+export function parseDonostiaAgenda(html: string, language: Language, today = madridToday(), skipped: SkippedRecord[] = [], labelled = new Map<string, DonostiaCard>()): LocalRecord[] {
+  const visible = donostiaCards(html), cards = new Map([...labelled, ...visible]);
+  const items = donostiaItems(html);
   if (!items.length) throw new Error('Donostia Kultura returned no structured agenda; refusing an empty import');
   const records: LocalRecord[] = [], invalid: SkippedRecord[] = [];
   for (const input of items) {
@@ -98,7 +114,9 @@ export function parseDonostiaAgenda(html: string, language: Language, today = ma
     const { event, startDate, endDate } = parsed, url = safeUrl(event.url);
     const image = safeUrl(Array.isArray(event.image) ? event.image[0] : event.image);
     const offer = (Array.isArray(event.offers) ? event.offers[0] : event.offers) || {};
-    const category = annotations.get(normaliseUrl(url))?.category || categoryFor(cleanText(event.genre || event.eventType || event.name));
+    const label = (cards.get(normaliseUrl(url)) || cards.get('ide:' + new URL(url).searchParams.get('ide')))?.label;
+    const labelCategory = categoryFor(label || '');
+    const category = labelCategory !== 'other' ? labelCategory : categoryFor(cleanText(event.genre || event.eventType || event.name));
     const time = event.startDate.match(/T(\d{2}:\d{2})/)?.[1] || '';
     // 01:00 is a placeholder used by DK for sessions with multiple actual times.
     const hours = time === '00:00' || time === '01:00' ? '' : time;
@@ -109,7 +127,8 @@ export function parseDonostiaAgenda(html: string, language: Language, today = ma
     const matchKey = image ? normaliseUrl(image) + '|' + event.startDate + '|' + (event.endDate || event.startDate) : normaliseUrl(safeUrl(offer.url)) + '|' + event.startDate;
     records.push({ key, matchKey, language, category, startDate, endDate, image, eventLanguage: cleanText(event.inLanguage),
       cancelled: /EventCancelled/i.test(String(event.eventStatus)),
-      translation: { title: annotations.get(normaliseUrl(url))?.title || cleanText(event.name), description: cleanText(event.description), place: cleanText(event.location?.name) || 'Donostia', price, hours, url, ticketUrl: safeUrl(offer.url) },
+      family: label ? /^(infantil|haurrak)$/i.test(label) : undefined,
+      translation: { title: visible.get(normaliseUrl(url))?.title || cleanText(event.name), description: cleanText(event.description), place: cleanText(event.location?.name) || 'Donostia', price, hours, url, ticketUrl: safeUrl(offer.url) },
     });
   }
   skipped.push(...invalid);
@@ -127,15 +146,29 @@ function combine(source: Source, es: LocalRecord[], eu: LocalRecord[], summary =
     return { id, externalId: id, originKey: record.key, originUrl: record.translation.url, source, category: record.category,
       startDate: record.startDate, endDate: record.endDate, image: record.image, eventLanguage: record.eventLanguage,
       translations: { es: record.translation, eu: translated?.translation || record.translation },
-      cancelled: record.cancelled, descriptionIsSummary: summary, translatedLanguages: translated ? ['es', 'eu'] : ['es'],
+      cancelled: record.cancelled, family: record.family, descriptionIsSummary: summary, translatedLanguages: translated ? ['es', 'eu'] : ['es'],
     };
   });
 }
 export async function fetchDonostiaEvents(client: SourceFetcher, skipped: SkippedRecord[] = []): Promise<DirectEvent[]> {
   const es = await client.get('https://www.donostiakultura.eus/es/agenda');
   const eu = await client.get('https://www.donostiakultura.eus/eu/agenda');
-  // The agenda embeds its complete ItemList, including events beyond the 24 visible cards.
-  return combine('donostia-kultura', parseDonostiaAgenda(es.body, 'es', undefined, skipped), parseDonostiaAgenda(eu.body, 'eu', undefined, skipped));
+  // The agenda embeds its complete ItemList, including events beyond the 24 visible cards. The other pages give only their labels.
+  const labelled = donostiaCards(es.body);
+  try {
+    // A page after the last one answers with an error, so the number of events sets the end.
+    const total = Math.min(donostiaItems(es.body).length, 40 * CARDS_PER_PAGE);
+    for (let start = CARDS_PER_PAGE; start < total; start += CARDS_PER_PAGE) {
+      const known = labelled.size;
+      // robots.txt allows this parameter.
+      for (const [key, card] of donostiaCards((await client.get(`https://www.donostiakultura.eus/es/agenda?paglimitstart=${start}`)).body)) labelled.set(key, card);
+      if (labelled.size === known) break;
+    }
+  } catch (error) {
+    // The events are complete without the labels, and labels from earlier imports stay stored.
+    console.error(JSON.stringify({ source: 'donostia-kultura', status: 'labels incomplete', error: (error as Error).message }));
+  }
+  return combine('donostia-kultura', parseDonostiaAgenda(es.body, 'es', undefined, skipped, labelled), parseDonostiaAgenda(eu.body, 'eu', undefined, skipped));
 }
 
 const sessionSchema = z.object({
@@ -151,6 +184,7 @@ const tabNodeSchema = z.object({
   descripcionCorta: z.object({ processed: z.string() }).nullable().optional(), urlTicketing: z.string().nullable().optional(),
   enlaceExterno: z.object({ uri: z.string() }).nullable().optional(),
   relationships: z.object({ convocatorias: z.array(sessionSchema), tipoActividad: z.array(z.object({ name: z.string() })).nullable().optional(),
+    publicoActividad: z.array(z.object({ name: z.string() })).nullable().optional(),
     tematica: z.object({ name: z.string() }).nullable().optional(), imagenListado: z.unknown().optional(),
   }).passthrough(),
 }).passthrough();
@@ -178,6 +212,8 @@ export function parseTabakaleraAgenda(input: unknown, language: Language, today 
     const imagePath = imageNode?.relationships?.imgSrc?.uri?.url;
     const image = imagePath ? safeUrl(new URL(imagePath, 'https://cms.tabakalera.eus').href) : '';
     const url = tabakaleraPageUrl(language, node.path.alias, node.enlaceExterno?.uri);
+    const audiences = node.relationships.publicoActividad || [];
+    const family = audiences.length ? audiences.some(audience => /infantil|haur/i.test(audience.name)) : undefined;
     for (const session of node.relationships.convocatorias) {
       const rawStart = session.fecha || session.fechaOriginal, rawEnd = session.fechaFin || session.fechaFinOriginal || rawStart;
       // Both dates must be past: a typo that puts only the end in the past is reported, not dropped.
@@ -192,7 +228,7 @@ export function parseTabakaleraAgenda(input: unknown, language: Language, today 
       const { startDate, endDate } = dates;
       const free = /^(Gratuito|Libre|Doan|Librea)$/i.test(session.tipoAcceso || '');
       const hours = cleanText(session.textoHora) || [session.hora?.time, session.horaFin?.time].filter(Boolean).join('–');
-      records.push({ key, matchKey: key, language, startDate, endDate, image,
+      records.push({ key, matchKey: key, language, startDate, endDate, image, family,
         category: categoryFor((node.relationships.tipoActividad || []).map(type => type.name).join(' ') || node.relationships.tematica?.name || node.tipoEvento),
         eventLanguage: (session.relationships.idioma || []).map(item => item.name).join(', '),
         cancelled: /cancel|anulad|bertan behera/i.test(session.estado || ''),
